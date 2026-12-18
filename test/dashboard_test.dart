@@ -370,7 +370,8 @@ void main() {
 
       await tester.tap(find.byKey(const Key('nav_tab_profile')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('profile_placeholder_logout_button')), findsOneWidget);
+      expect(find.text('Profil & About'), findsOneWidget);
+      expect(find.byKey(const Key('profile_logout_button')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('nav_tab_dashboard')));
       await tester.pumpAndSettle();

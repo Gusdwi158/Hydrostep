@@ -4,6 +4,7 @@ import 'package:hydrostep/core/utils/app_constants.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
 import 'package:hydrostep/providers/dashboard_provider.dart';
 import 'package:hydrostep/screens/dashboard/dashboard_screen.dart';
+import 'package:hydrostep/screens/profile/profile_about_screen.dart';
 import 'package:provider/provider.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -82,7 +83,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         icon: Icons.directions_run_rounded,
         accentColor: AppTheme.activityGreen,
       ),
-      const _ProfileTabPlaceholder(),
+      const ProfileAboutScreen(),
     ];
 
     return Scaffold(
@@ -193,125 +194,6 @@ class _UpcomingModuleScreen extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileTabPlaceholder extends StatelessWidget {
-  const _ProfileTabPlaceholder();
-
-  Future<void> _handleLogout(BuildContext context) async {
-    final authProvider = context.read<AuthProvider>();
-    final dashboardProvider = context.read<DashboardProvider>();
-    final success = await authProvider.logout();
-
-    if (!context.mounted) {
-      return;
-    }
-
-    if (success) {
-      dashboardProvider.reset();
-      return;
-    }
-
-    if (authProvider.errorMessage != null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(authProvider.errorMessage!),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final authProvider = context.watch<AuthProvider>();
-    final profile = authProvider.userProfile;
-    final isLoading = authProvider.isLoading;
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Profil')),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        CircleAvatar(
-                          radius: 32,
-                          backgroundColor: colorScheme.primaryContainer,
-                          foregroundColor: colorScheme.onPrimaryContainer,
-                          child: const Icon(Icons.person_rounded, size: 32),
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          profile?.fullName ?? 'Pengguna',
-                          textAlign: TextAlign.center,
-                          style: textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        if (authProvider.userEmail != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            authProvider.userEmail!,
-                            textAlign: TextAlign.center,
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-                        Text(
-                          'Halaman Profil & About lengkap beserta informasi tim pengembang akan diselesaikan pada task T05.',
-                          textAlign: TextAlign.center,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  key: const Key('profile_placeholder_logout_button'),
-                  onPressed: isLoading ? null : () => _handleLogout(context),
-                  icon: isLoading
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: colorScheme.primary,
-                          ),
-                        )
-                      : const Icon(Icons.logout_rounded),
-                  label: Text(isLoading ? 'Sedang keluar...' : 'Keluar Akun'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
         ),

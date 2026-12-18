@@ -259,13 +259,19 @@ void main() {
       expect(find.text('Dashboard ${AppConstants.appName}'), findsOneWidget);
       expect(find.text('Halo, Bagus Brihaspati!'), findsOneWidget);
 
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
       await tester.tap(find.byKey(const Key('nav_tab_profile')));
       await tester.pumpAndSettle();
 
       await tapVisible(
         tester,
-        find.byKey(const Key('profile_placeholder_logout_button')),
+        find.byKey(const Key('profile_logout_button')),
       );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('logout_confirm_button')));
       await tester.pumpAndSettle();
 
       expect(find.text('Masuk ke Akun Anda'), findsOneWidget);
