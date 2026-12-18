@@ -3,6 +3,7 @@
 # ==========================================
 .env
 *.env
+!.env.example
 android/key.properties
 *.jks
 *.keystore
@@ -65,3 +66,10 @@ lib/generated_plugin_registrant.dart
 **/windows/flutter/ephemeral
 **/linux/flutter/ephemeral/
 **/linux/flutter/ephemeral
+build/
+.dart_tool/
+.flutter-plugins-dependencies
+
+build/
+.dart_tool/
+.flutter-plugins-dependencies
