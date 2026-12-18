@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:hydrostep/core/config/supabase_config.dart';
 import 'package:hydrostep/core/theme/app_theme.dart';
 import 'package:hydrostep/core/utils/app_constants.dart';
+import 'package:hydrostep/providers/auth_provider.dart';
+import 'package:provider/provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,23 +16,41 @@ class HydroStepApp extends StatelessWidget {
     super.key,
     this.isSupabaseReady,
     this.supabaseErrorMessage,
+    this.authProvider,
   });
 
   final bool? isSupabaseReady;
   final String? supabaseErrorMessage;
+  final AuthProvider? authProvider;
 
   @override
   Widget build(BuildContext context) {
     final ready = isSupabaseReady ?? SupabaseConfig.isInitialized;
     final errorMessage = supabaseErrorMessage ?? SupabaseConfig.errorMessage;
 
-    return MaterialApp(
-      title: AppConstants.appName,
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      home: _FoundationHomeScreen(
-        isSupabaseReady: ready,
-        errorMessage: errorMessage,
+    return MultiProvider(
+      providers: [
+        if (authProvider != null)
+          ChangeNotifierProvider<AuthProvider>.value(value: authProvider!)
+        else
+          ChangeNotifierProvider<AuthProvider>(
+            create: (_) {
+              final provider = AuthProvider();
+              if (ready) {
+                provider.checkSession();
+              }
+              return provider;
+            },
+          ),
+      ],
+      child: MaterialApp(
+        title: AppConstants.appName,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        home: _FoundationHomeScreen(
+          isSupabaseReady: ready,
+          errorMessage: errorMessage,
+        ),
       ),
     );
   }
@@ -49,6 +69,7 @@ class _FoundationHomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final authProvider = context.watch<AuthProvider>();
 
     return Scaffold(
       appBar: AppBar(
@@ -123,6 +144,19 @@ class _FoundationHomeScreen extends StatelessWidget {
                                   'Lengkapi nilai SUPABASE_URL dan SUPABASE_ANON_KEY pada file .env.'),
                           style: textTheme.bodyMedium,
                         ),
+                        if (isSupabaseReady) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            authProvider.isCheckingSession
+                                ? 'Status Sesi: Memeriksa sesi pengguna...'
+                                : authProvider.isAuthenticated
+                                    ? 'Status Sesi: Masuk sebagai ${authProvider.userProfile?.fullName}'
+                                    : 'Status Sesi: Belum masuk (siap untuk T03 Login & Register Screen)',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
