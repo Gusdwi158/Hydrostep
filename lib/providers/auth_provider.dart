@@ -12,6 +12,7 @@ class AuthProvider extends ChangeNotifier {
   String? _userEmail;
   bool _isLoading = false;
   bool _isCheckingSession = false;
+  bool _isRefreshingProfile = false;
   String? _errorMessage;
 
   UserProfileModel? get userProfile => _userProfile;
@@ -19,6 +20,7 @@ class AuthProvider extends ChangeNotifier {
   String? get userId => _userProfile?.id ?? _authRepository.currentUser?.id;
   bool get isLoading => _isLoading;
   bool get isCheckingSession => _isCheckingSession;
+  bool get isRefreshingProfile => _isRefreshingProfile;
   String? get errorMessage => _errorMessage;
   bool get isAuthenticated => _userProfile != null;
 
@@ -125,23 +127,30 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> refreshProfile() async {
+  Future<bool> refreshProfile() async {
     final activeUserId = userId;
     if (activeUserId == null) {
-      return;
+      return false;
     }
+
+    _isRefreshingProfile = true;
+    _errorMessage = null;
+    notifyListeners();
 
     try {
       final profile = await _authRepository.getProfile(activeUserId);
       if (profile != null) {
         _userProfile = profile;
-        notifyListeners();
       }
+      return true;
     } on AuthFailure catch (e) {
       _errorMessage = e.message;
-      notifyListeners();
+      return false;
     } catch (_) {
       _errorMessage = 'Gagal memperbarui data profil. Silakan coba lagi.';
+      return false;
+    } finally {
+      _isRefreshingProfile = false;
       notifyListeners();
     }
   }

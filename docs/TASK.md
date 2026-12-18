@@ -3,9 +3,9 @@
 Dokumen ini memecah kebutuhan dari `docs/PRD.md` menjadi task kecil ber-ID (`T01`–`T15`) untuk 3 anggota kelompok. Setiap anggota wajib mengerjakan task sesuai penanggung jawab, melakukan *commit* menggunakan akun GitHub pribadi dengan menyebut ID task (misal: `T04: Tambah fitur log minum air`), dan mencatatnya di `docs/ai-log/<NIM>.md`.
 
 ## Daftar Anggota Kelompok
-* **Anggota 1 (Ketua):** `[Isi Nama & NIM Anggota 1]` — GitHub: `@[username1]`
-* **Anggota 2:** `[Isi Nama & NIM Anggota 2]` — GitHub: `@[username2]`
-* **Anggota 3:** `[Isi Nama & NIM Anggota 3]` — GitHub: `@[username3]`
+* **Anggota 1 (Ketua):** `I Ketut Bagus Brihaspati` — `2415051090`
+* **Anggota 2:** `I Kadek Agus Dwi Adnyana` — `2415051076`
+* **Anggota 3:** `I Kadek Dimas Pradana` — `2415051046`
 
 ---
 
@@ -17,8 +17,8 @@ Dokumen ini memecah kebutuhan dari `docs/PRD.md` menjadi task kecil ber-ID (`T01
 | **T01** | **Setup Proyek Flutter, Struktur Folder & Supabase** | Anggota 1 (Ketua) | Proyek Flutter berjalan di emulator/HP; struktur folder (`screens/`, `providers/`, `repositories/`, `models/`) terbuat; `flutter_dotenv` terpasang, `.env` masuk `.gitignore`, koneksi Supabase berhasil; tabel `profiles`, `water_logs`, `workout_logs`, bucket `workout-photos`, dan kebijakan RLS aktif di Supabase. | `[x]` |
 | **T02** | **Model, Repository & Provider Autentikasi (`Auth`)** | Anggota 1 (Ketua) | `AuthRepository` dan `AuthProvider` mendukung Register (sekaligus membuat baris di tabel `profiles`), Login, Logout, dan cek sesi aktif; error dari Supabase diubah menjadi pesan ramah pengguna. | `[x]` |
 | **T03** | **Login & Register Screen + Validasi Form** | Anggota 1 (Ketua) | Pengguna bisa daftar & masuk; validasi email, password min. 6 karakter, dan field kosong berjalan; tombol menampilkan *loading indicator* saat proses auth; sukses login langsung mengarah ke Dashboard. | `[x]` |
-| **T04** | **Navigasi Utama (BottomNav) & Dashboard Harian Screen** | Anggota 1 (Ketua) | *Bottom Navigation Bar* menghubungkan Dashboard, Hidrasi, Olahraga, dan Profil; Dashboard menampilkan ringkasan progress air hari ini (ml/target) & total durasi/langkah olahraga hari ini; mendukung *pull-to-refresh*, *loading state*, dan *empty state*. | `[ ]` |
-| **T05** | **Profil & About Screen** | Anggota 1 (Ketua) | Menampilkan nama & email pengguna aktif, tombol Logout yang berfungsi, informasi versi aplikasi **HydroStep**, serta daftar **NIM & Nama lengkap seluruh 3 anggota kelompok**. | `[ ]` |
+| **T04** | **Navigasi Utama (BottomNav) & Dashboard Harian Screen** | Anggota 1 (Ketua) | *Bottom Navigation Bar* menghubungkan Dashboard, Hidrasi, Olahraga, dan Profil; Dashboard menampilkan ringkasan progress air hari ini (ml/target) & total durasi/langkah olahraga hari ini; mendukung *pull-to-refresh*, *loading state*, dan *empty state*. | `[x]` |
+| **T05** | **Profil & About Screen** | Anggota 1 (Ketua) | Menampilkan nama & email pengguna aktif, tombol Logout yang berfungsi, informasi versi aplikasi **HydroStep**, serta daftar **NIM & Nama lengkap seluruh 3 anggota kelompok**. | `[x]` |
 
 ---
 
