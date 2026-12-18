@@ -8,12 +8,15 @@ import 'package:hydrostep/main.dart';
 import 'package:hydrostep/models/dashboard_summary_model.dart';
 import 'package:hydrostep/models/profile_model.dart';
 import 'package:hydrostep/models/water_log_model.dart';
+import 'package:hydrostep/models/workout_log_model.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
 import 'package:hydrostep/providers/dashboard_provider.dart';
 import 'package:hydrostep/providers/water_provider.dart';
+import 'package:hydrostep/providers/workout_provider.dart';
 import 'package:hydrostep/repositories/auth_repository.dart';
 import 'package:hydrostep/repositories/dashboard_repository.dart';
 import 'package:hydrostep/repositories/water_repository.dart';
+import 'package:hydrostep/repositories/workout_repository.dart';
 
 class _FakeAuthRepository extends AuthRepository {
   UserProfileModel? storedProfile = const UserProfileModel(
@@ -158,6 +161,31 @@ class _FakeWaterRepository extends WaterRepository {
   }) async {
     storedTargetMl = targetMl;
     return storedTargetMl;
+  }
+}
+
+class _FakeWorkoutRepository extends WorkoutRepository {
+  List<WorkoutLogModel> storedLogs = <WorkoutLogModel>[];
+  int storedStepTarget = AppConstants.defaultDailyStepTarget;
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Future<List<WorkoutLogModel>> getWorkoutLogs({
+    required String userId,
+    DateTime? date,
+    String? activityType,
+  }) async {
+    return List<WorkoutLogModel>.from(storedLogs);
+  }
+
+  @override
+  Future<int> getDailyStepTarget({
+    required String userId,
+    int fallbackTarget = AppConstants.defaultDailyStepTarget,
+  }) async {
+    return storedStepTarget;
   }
 }
 
@@ -308,19 +336,23 @@ void main() {
     late _FakeAuthRepository authRepository;
     late _FakeDashboardRepository dashboardRepository;
     late _FakeWaterRepository waterRepository;
+    late _FakeWorkoutRepository workoutRepository;
     late AuthProvider authProvider;
     late DashboardProvider dashboardProvider;
     late WaterProvider waterProvider;
+    late WorkoutProvider workoutProvider;
 
     setUp(() async {
       authRepository = _FakeAuthRepository();
       dashboardRepository = _FakeDashboardRepository();
       waterRepository = _FakeWaterRepository();
+      workoutRepository = _FakeWorkoutRepository();
       authProvider = AuthProvider(authRepository: authRepository);
       dashboardProvider = DashboardProvider(
         dashboardRepository: dashboardRepository,
       );
       waterProvider = WaterProvider(waterRepository: waterRepository);
+      workoutProvider = WorkoutProvider(workoutRepository: workoutRepository);
       await authProvider.checkSession();
     });
 
@@ -338,6 +370,7 @@ void main() {
           authProvider: authProvider,
           dashboardProvider: dashboardProvider,
           waterProvider: waterProvider,
+          workoutProvider: workoutProvider,
         ),
       );
     }
@@ -550,7 +583,8 @@ void main() {
 
       await tester.tap(find.byKey(const Key('nav_tab_workout')));
       await tester.pumpAndSettle();
-      expect(find.text('Modul Olahraga (GerakYuk)'), findsOneWidget);
+      expect(find.byKey(const Key('start_workout_screen')), findsOneWidget);
+      expect(find.text('Pilih Jenis Olahraga'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('nav_tab_profile')));
       await tester.pumpAndSettle();
