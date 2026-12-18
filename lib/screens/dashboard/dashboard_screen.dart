@@ -5,6 +5,7 @@ import 'package:hydrostep/core/utils/formatters.dart';
 import 'package:hydrostep/models/dashboard_summary_model.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
 import 'package:hydrostep/providers/dashboard_provider.dart';
+import 'package:hydrostep/providers/water_provider.dart';
 import 'package:hydrostep/widgets/state_views.dart';
 import 'package:provider/provider.dart';
 
@@ -19,6 +20,7 @@ class DashboardScreen extends StatelessWidget {
   Future<void> _handleRefresh(BuildContext context) async {
     final authProvider = context.read<AuthProvider>();
     final dashboardProvider = context.read<DashboardProvider>();
+    final waterProvider = context.read<WaterProvider>();
     final userId = authProvider.userId;
 
     if (userId == null) {
@@ -27,20 +29,30 @@ class DashboardScreen extends StatelessWidget {
 
     await authProvider.refreshProfile();
     final profile = authProvider.userProfile;
+    final fallbackWaterTarget =
+        profile?.dailyWaterTargetMl ?? AppConstants.defaultDailyWaterTargetMl;
+    final fallbackStepTarget =
+        profile?.dailyStepTarget ?? AppConstants.defaultDailyStepTarget;
 
-    await dashboardProvider.loadTodaySummary(
-      userId: userId,
-      fallbackWaterTargetMl:
-          profile?.dailyWaterTargetMl ?? AppConstants.defaultDailyWaterTargetMl,
-      fallbackStepTarget:
-          profile?.dailyStepTarget ?? AppConstants.defaultDailyStepTarget,
-      isRefresh: true,
-    );
+    await Future.wait<void>(<Future<void>>[
+      dashboardProvider.loadTodaySummary(
+        userId: userId,
+        fallbackWaterTargetMl: fallbackWaterTarget,
+        fallbackStepTarget: fallbackStepTarget,
+        isRefresh: true,
+      ),
+      waterProvider.loadWaterData(
+        userId: userId,
+        date: DateTime.now(),
+        fallbackTargetMl: fallbackWaterTarget,
+      ),
+    ]);
   }
 
   Future<void> _handleRetry(BuildContext context) async {
     final authProvider = context.read<AuthProvider>();
     final dashboardProvider = context.read<DashboardProvider>();
+    final waterProvider = context.read<WaterProvider>();
     final userId = authProvider.userId;
 
     if (userId == null) {
@@ -48,13 +60,43 @@ class DashboardScreen extends StatelessWidget {
     }
 
     final profile = authProvider.userProfile;
-    await dashboardProvider.loadTodaySummary(
+    final fallbackWaterTarget =
+        profile?.dailyWaterTargetMl ?? AppConstants.defaultDailyWaterTargetMl;
+    final fallbackStepTarget =
+        profile?.dailyStepTarget ?? AppConstants.defaultDailyStepTarget;
+
+    await Future.wait<void>(<Future<void>>[
+      dashboardProvider.loadTodaySummary(
+        userId: userId,
+        fallbackWaterTargetMl: fallbackWaterTarget,
+        fallbackStepTarget: fallbackStepTarget,
+        isRefresh: false,
+      ),
+      waterProvider.loadWaterData(
+        userId: userId,
+        date: DateTime.now(),
+        fallbackTargetMl: fallbackWaterTarget,
+      ),
+    ]);
+  }
+
+  Future<void> _retryWater(BuildContext context) async {
+    final authProvider = context.read<AuthProvider>();
+    final waterProvider = context.read<WaterProvider>();
+    final userId = authProvider.userId;
+
+    if (userId == null) {
+      return;
+    }
+
+    final fallbackWaterTarget =
+        authProvider.userProfile?.dailyWaterTargetMl ??
+        AppConstants.defaultDailyWaterTargetMl;
+
+    await waterProvider.loadWaterData(
       userId: userId,
-      fallbackWaterTargetMl:
-          profile?.dailyWaterTargetMl ?? AppConstants.defaultDailyWaterTargetMl,
-      fallbackStepTarget:
-          profile?.dailyStepTarget ?? AppConstants.defaultDailyStepTarget,
-      isRefresh: false,
+      date: DateTime.now(),
+      fallbackTargetMl: fallbackWaterTarget,
     );
   }
 
@@ -62,6 +104,7 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final dashboardProvider = context.watch<DashboardProvider>();
+    final waterProvider = context.watch<WaterProvider>();
     final profile = authProvider.userProfile;
     final summary = dashboardProvider.summary;
     final displayName = (profile?.fullName.trim().isNotEmpty ?? false)
@@ -69,11 +112,19 @@ class DashboardScreen extends StatelessWidget {
         : 'Pengguna';
 
     final showInitialLoading =
-        dashboardProvider.isLoading && !dashboardProvider.hasLoaded;
+        (dashboardProvider.isLoading && !dashboardProvider.hasLoaded) ||
+        (waterProvider.isLoading && !waterProvider.hasLoaded);
     final showBlockingError =
         dashboardProvider.errorMessage != null && !dashboardProvider.hasLoaded;
-    final showInlineRefreshError =
-        dashboardProvider.errorMessage != null && dashboardProvider.hasLoaded;
+    final hasHydrationBlockingError =
+        waterProvider.errorMessage != null && !waterProvider.hasLoaded;
+    final activeRefreshError =
+        (dashboardProvider.hasLoaded ? dashboardProvider.errorMessage : null) ??
+        (waterProvider.hasLoaded ? waterProvider.errorMessage : null);
+    final showInlineRefreshError = activeRefreshError != null;
+    final hasWaterActivity =
+        waterProvider.totalWaterMl > 0 || waterProvider.logsCount > 0;
+    final isDashboardEmpty = !hasWaterActivity && !summary.hasWorkoutActivity;
 
     return Scaffold(
       appBar: AppBar(
@@ -81,7 +132,10 @@ class DashboardScreen extends StatelessWidget {
         actions: [
           IconButton(
             tooltip: 'Muat ulang',
-            onPressed: dashboardProvider.isLoading || dashboardProvider.isRefreshing
+            onPressed:
+                dashboardProvider.isLoading ||
+                    dashboardProvider.isRefreshing ||
+                    waterProvider.isLoading
                 ? null
                 : () => _handleRefresh(context),
             icon: const Icon(Icons.refresh_rounded),
@@ -116,12 +170,12 @@ class DashboardScreen extends StatelessWidget {
             else ...[
               if (showInlineRefreshError) ...[
                 _InlineRefreshErrorBanner(
-                  message: dashboardProvider.errorMessage!,
+                  message: activeRefreshError,
                   onRetry: () => _handleRetry(context),
                 ),
                 const SizedBox(height: 16),
               ],
-              if (summary.isEmpty) ...[
+              if (!hasHydrationBlockingError && isDashboardEmpty) ...[
                 AppEmptyStateCard(
                   key: const Key('dashboard_empty_state'),
                   icon: Icons.wb_sunny_outlined,
@@ -133,10 +187,25 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
               ],
-              _HydrationSummaryCard(
-                summary: summary,
-                onTapQuickAction: () => onNavigateToTab(1),
-              ),
+              if (hasHydrationBlockingError)
+                AppErrorStateCard(
+                  key: const Key('dashboard_water_error_state'),
+                  title: 'Ringkasan Hidrasi Gagal Dimuat',
+                  message: waterProvider.errorMessage!,
+                  retryButtonKey: const Key('dashboard_water_retry_button'),
+                  onRetry: () => _retryWater(context),
+                )
+              else
+                _HydrationSummaryCard(
+                  todayWaterMl: waterProvider.totalWaterMl,
+                  dailyWaterTargetMl: waterProvider.dailyTargetMl,
+                  waterLogsCount: waterProvider.logsCount,
+                  waterProgress: waterProvider.progress,
+                  waterPercentage: waterProvider.percentage,
+                  remainingWaterMl: waterProvider.remainingMl,
+                  isWaterTargetReached: waterProvider.isTargetReached,
+                  onTapQuickAction: () => onNavigateToTab(1),
+                ),
               const SizedBox(height: 16),
               _WorkoutSummaryCard(
                 summary: summary,
@@ -285,22 +354,32 @@ class _InlineRefreshErrorBanner extends StatelessWidget {
 
 class _HydrationSummaryCard extends StatelessWidget {
   const _HydrationSummaryCard({
-    required this.summary,
+    required this.todayWaterMl,
+    required this.dailyWaterTargetMl,
+    required this.waterLogsCount,
+    required this.waterProgress,
+    required this.waterPercentage,
+    required this.remainingWaterMl,
+    required this.isWaterTargetReached,
     required this.onTapQuickAction,
   });
 
-  final DashboardSummaryModel summary;
+  final int todayWaterMl;
+  final int dailyWaterTargetMl;
+  final int waterLogsCount;
+  final double waterProgress;
+  final int waterPercentage;
+  final int remainingWaterMl;
+  final bool isWaterTargetReached;
   final VoidCallback onTapQuickAction;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final formattedCurrent = AppFormatters.formatNumber(summary.todayWaterMl);
-    final formattedTarget =
-        AppFormatters.formatNumber(summary.dailyWaterTargetMl);
-    final formattedRemaining =
-        AppFormatters.formatNumber(summary.remainingWaterMl);
+    final formattedCurrent = AppFormatters.formatNumber(todayWaterMl);
+    final formattedTarget = AppFormatters.formatNumber(dailyWaterTargetMl);
+    final formattedRemaining = AppFormatters.formatNumber(remainingWaterMl);
 
     return Card(
       key: const Key('dashboard_water_card'),
@@ -334,8 +413,8 @@ class _HydrationSummaryCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        summary.waterLogsCount > 0
-                            ? '${summary.waterLogsCount} catatan minum hari ini'
+                        waterLogsCount > 0
+                            ? '$waterLogsCount catatan minum hari ini'
                             : 'Belum ada catatan minum hari ini',
                         style: textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
@@ -354,7 +433,7 @@ class _HydrationSummaryCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    '${summary.waterPercentage}%',
+                    '$waterPercentage%',
                     style: textTheme.labelLarge?.copyWith(
                       color: AppTheme.hydrationBlue,
                       fontWeight: FontWeight.bold,
@@ -388,7 +467,7 @@ class _HydrationSummaryCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(999),
               child: LinearProgressIndicator(
-                value: summary.waterProgress,
+                value: waterProgress,
                 minHeight: 10,
                 backgroundColor: AppTheme.hydrationBlue.withValues(alpha: 0.14),
                 valueColor: const AlwaysStoppedAnimation<Color>(
@@ -400,25 +479,25 @@ class _HydrationSummaryCard extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  summary.isWaterTargetReached
+                  isWaterTargetReached
                       ? Icons.check_circle_rounded
                       : Icons.info_outline_rounded,
                   size: 18,
-                  color: summary.isWaterTargetReached
+                  color: isWaterTargetReached
                       ? AppTheme.activityGreen
                       : colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    summary.isWaterTargetReached
+                    isWaterTargetReached
                         ? 'Target minum air harian sudah tercapai!'
                         : 'Sisa $formattedRemaining ml lagi untuk mencapai target harian.',
                     style: textTheme.bodySmall?.copyWith(
-                      color: summary.isWaterTargetReached
+                      color: isWaterTargetReached
                           ? AppTheme.activityGreen
                           : colorScheme.onSurfaceVariant,
-                      fontWeight: summary.isWaterTargetReached
+                      fontWeight: isWaterTargetReached
                           ? FontWeight.w600
                           : FontWeight.normal,
                     ),

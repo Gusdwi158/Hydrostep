@@ -7,10 +7,13 @@ import 'package:hydrostep/core/utils/formatters.dart';
 import 'package:hydrostep/main.dart';
 import 'package:hydrostep/models/dashboard_summary_model.dart';
 import 'package:hydrostep/models/profile_model.dart';
+import 'package:hydrostep/models/water_log_model.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
 import 'package:hydrostep/providers/dashboard_provider.dart';
+import 'package:hydrostep/providers/water_provider.dart';
 import 'package:hydrostep/repositories/auth_repository.dart';
 import 'package:hydrostep/repositories/dashboard_repository.dart';
+import 'package:hydrostep/repositories/water_repository.dart';
 
 class _FakeAuthRepository extends AuthRepository {
   UserProfileModel? storedProfile = const UserProfileModel(
@@ -64,6 +67,97 @@ class _FakeDashboardRepository extends DashboardRepository {
       throw nextFailure!;
     }
     return nextSummary;
+  }
+}
+
+class _FakeWaterRepository extends WaterRepository {
+  List<WaterLogModel> storedLogs = <WaterLogModel>[];
+  int storedTargetMl = AppConstants.defaultDailyWaterTargetMl;
+  WaterFailure? nextFailure;
+  int fetchCount = 0;
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Future<List<WaterLogModel>> getWaterLogs({
+    required String userId,
+    DateTime? date,
+  }) async {
+    fetchCount++;
+    if (nextFailure != null) {
+      throw nextFailure!;
+    }
+    return List<WaterLogModel>.from(storedLogs);
+  }
+
+  @override
+  Future<int> getDailyWaterTarget({
+    required String userId,
+    int fallbackTargetMl = AppConstants.defaultDailyWaterTargetMl,
+  }) async {
+    if (nextFailure != null) {
+      throw nextFailure!;
+    }
+    return storedTargetMl;
+  }
+
+  @override
+  Future<WaterLogModel> addWaterLog({
+    required String userId,
+    required int amountMl,
+    String? note,
+    DateTime? loggedAt,
+  }) async {
+    final created = WaterLogModel(
+      id: 'water-${storedLogs.length + 1}',
+      userId: userId,
+      amountMl: amountMl,
+      note: note,
+      loggedAt: loggedAt ?? DateTime.now(),
+    );
+    storedLogs.insert(0, created);
+    return created;
+  }
+
+  @override
+  Future<WaterLogModel> updateWaterLog({
+    required String logId,
+    required String userId,
+    required int amountMl,
+    String? note,
+    DateTime? loggedAt,
+  }) async {
+    final index = storedLogs.indexWhere((item) => item.id == logId);
+    final existing = index >= 0 ? storedLogs[index] : null;
+    final updated = WaterLogModel(
+      id: logId,
+      userId: userId,
+      amountMl: amountMl,
+      note: note,
+      loggedAt: loggedAt ?? existing?.loggedAt ?? DateTime.now(),
+    );
+    if (index >= 0) {
+      storedLogs[index] = updated;
+    }
+    return updated;
+  }
+
+  @override
+  Future<void> deleteWaterLog({
+    required String logId,
+    required String userId,
+  }) async {
+    storedLogs.removeWhere((item) => item.id == logId);
+  }
+
+  @override
+  Future<int> updateDailyWaterTarget({
+    required String userId,
+    required int targetMl,
+  }) async {
+    storedTargetMl = targetMl;
+    return storedTargetMl;
   }
 }
 
@@ -213,16 +307,20 @@ void main() {
   group('MainNavigationScreen & DashboardScreen', () {
     late _FakeAuthRepository authRepository;
     late _FakeDashboardRepository dashboardRepository;
+    late _FakeWaterRepository waterRepository;
     late AuthProvider authProvider;
     late DashboardProvider dashboardProvider;
+    late WaterProvider waterProvider;
 
     setUp(() async {
       authRepository = _FakeAuthRepository();
       dashboardRepository = _FakeDashboardRepository();
+      waterRepository = _FakeWaterRepository();
       authProvider = AuthProvider(authRepository: authRepository);
       dashboardProvider = DashboardProvider(
         dashboardRepository: dashboardRepository,
       );
+      waterProvider = WaterProvider(waterRepository: waterRepository);
       await authProvider.checkSession();
     });
 
@@ -239,6 +337,7 @@ void main() {
           isSupabaseReady: true,
           authProvider: authProvider,
           dashboardProvider: dashboardProvider,
+          waterProvider: waterProvider,
         ),
       );
     }
@@ -268,10 +367,24 @@ void main() {
     testWidgets('menampilkan ringkasan hidrasi, olahraga, dan pull-to-refresh', (
       WidgetTester tester,
     ) async {
+      waterRepository.storedLogs = <WaterLogModel>[
+        WaterLogModel(
+          id: 'w-1',
+          userId: 'user-001',
+          amountMl: 750,
+          loggedAt: DateTime.now(),
+        ),
+        WaterLogModel(
+          id: 'w-2',
+          userId: 'user-001',
+          amountMl: 500,
+          loggedAt: DateTime.now(),
+        ),
+      ];
       dashboardRepository.nextSummary = const DashboardSummaryModel(
         todayWaterMl: 1250,
         dailyWaterTargetMl: 2000,
-        waterLogsCount: 4,
+        waterLogsCount: 2,
         todayWorkoutDurationSeconds: 2100,
         todayStepsCount: 3200,
         dailyStepTarget: 5000,
@@ -290,16 +403,31 @@ void main() {
       expect(find.text('3.200 langkah'), findsOneWidget);
       expect(find.text('64%'), findsOneWidget);
 
+      waterRepository.storedLogs = <WaterLogModel>[
+        WaterLogModel(
+          id: 'w-1',
+          userId: 'user-001',
+          amountMl: 1250,
+          loggedAt: DateTime.now(),
+        ),
+        WaterLogModel(
+          id: 'w-2',
+          userId: 'user-001',
+          amountMl: 750,
+          loggedAt: DateTime.now(),
+        ),
+      ];
       dashboardRepository.nextSummary = const DashboardSummaryModel(
         todayWaterMl: 2000,
         dailyWaterTargetMl: 2000,
-        waterLogsCount: 6,
+        waterLogsCount: 2,
         todayWorkoutDurationSeconds: 2400,
         todayStepsCount: 5000,
         dailyStepTarget: 5000,
         workoutSessionsCount: 2,
       );
 
+      final previousWaterFetchCount = waterRepository.fetchCount;
       await tester.fling(
         find.byType(ListView),
         const Offset(0, 400),
@@ -308,6 +436,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(dashboardRepository.fetchCount, 2);
+      expect(waterRepository.fetchCount, greaterThan(previousWaterFetchCount));
       expect(find.text('2.000 ml'), findsOneWidget);
       expect(find.text('Target minum air harian sudah tercapai!'), findsOneWidget);
       expect(find.text('40 menit'), findsOneWidget);
@@ -333,10 +462,18 @@ void main() {
       );
 
       dashboardRepository.nextFailure = null;
+      waterRepository.storedLogs = <WaterLogModel>[
+        WaterLogModel(
+          id: 'w-1',
+          userId: 'user-001',
+          amountMl: 500,
+          loggedAt: DateTime.now(),
+        ),
+      ];
       dashboardRepository.nextSummary = const DashboardSummaryModel(
         todayWaterMl: 500,
         dailyWaterTargetMl: 2000,
-        waterLogsCount: 2,
+        waterLogsCount: 1,
       );
 
       await tester.tap(find.byKey(const Key('dashboard_retry_button')));
@@ -344,6 +481,40 @@ void main() {
 
       expect(find.byKey(const Key('dashboard_error_state')), findsNothing);
       expect(find.text('500 ml'), findsOneWidget);
+    });
+
+    testWidgets('perubahan log air dan target di WaterProvider langsung sinkron ke Dashboard', (
+      WidgetTester tester,
+    ) async {
+      await pumpAuthenticatedApp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('0 ml'), findsOneWidget);
+
+      await waterProvider.addWaterLog(userId: 'user-001', amountMl: 500);
+      await tester.pumpAndSettle();
+      expect(find.text('500 ml'), findsOneWidget);
+      expect(find.text('25%'), findsOneWidget);
+
+      await waterProvider.updateDailyTarget(userId: 'user-001', targetMl: 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('/ 1.000 ml'), findsOneWidget);
+      expect(find.text('50%'), findsOneWidget);
+
+      final logId = waterProvider.logs.first.id;
+      await waterProvider.updateWaterLog(
+        logId: logId,
+        userId: 'user-001',
+        amountMl: 750,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('750 ml'), findsOneWidget);
+      expect(find.text('75%'), findsOneWidget);
+
+      await waterProvider.deleteWaterLog(logId: logId, userId: 'user-001');
+      await tester.pumpAndSettle();
+      expect(find.text('0 ml'), findsOneWidget);
+      expect(find.byKey(const Key('dashboard_empty_state')), findsOneWidget);
     });
 
     testWidgets('Bottom Navigation Bar dan aksi cepat berpindah antar 4 tab', (

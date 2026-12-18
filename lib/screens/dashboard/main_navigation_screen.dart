@@ -3,6 +3,7 @@ import 'package:hydrostep/core/theme/app_theme.dart';
 import 'package:hydrostep/core/utils/app_constants.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
 import 'package:hydrostep/providers/dashboard_provider.dart';
+import 'package:hydrostep/providers/water_provider.dart';
 import 'package:hydrostep/screens/dashboard/dashboard_screen.dart';
 import 'package:hydrostep/screens/profile/profile_about_screen.dart';
 import 'package:hydrostep/screens/water/water_target_screen.dart';
@@ -33,24 +34,42 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
     final authProvider = context.read<AuthProvider>();
     final dashboardProvider = context.read<DashboardProvider>();
+    final waterProvider = context.read<WaterProvider>();
     final userId = authProvider.userId;
     if (userId == null) {
       return;
     }
 
-    if (dashboardProvider.loadedUserId == userId &&
-        dashboardProvider.hasLoaded) {
+    final shouldLoadDashboard =
+        dashboardProvider.loadedUserId != userId || !dashboardProvider.hasLoaded;
+    final shouldLoadWater =
+        waterProvider.loadedUserId != userId ||
+        (!waterProvider.hasLoaded && !waterProvider.isLoading);
+
+    if (!shouldLoadDashboard && !shouldLoadWater) {
       return;
     }
 
     final profile = authProvider.userProfile;
-    await dashboardProvider.loadTodaySummary(
-      userId: userId,
-      fallbackWaterTargetMl:
-          profile?.dailyWaterTargetMl ?? AppConstants.defaultDailyWaterTargetMl,
-      fallbackStepTarget:
-          profile?.dailyStepTarget ?? AppConstants.defaultDailyStepTarget,
-    );
+    final fallbackWaterTarget =
+        profile?.dailyWaterTargetMl ?? AppConstants.defaultDailyWaterTargetMl;
+    final fallbackStepTarget =
+        profile?.dailyStepTarget ?? AppConstants.defaultDailyStepTarget;
+
+    await Future.wait<void>(<Future<void>>[
+      if (shouldLoadDashboard)
+        dashboardProvider.loadTodaySummary(
+          userId: userId,
+          fallbackWaterTargetMl: fallbackWaterTarget,
+          fallbackStepTarget: fallbackStepTarget,
+        ),
+      if (shouldLoadWater)
+        waterProvider.loadWaterData(
+          userId: userId,
+          date: DateTime.now(),
+          fallbackTargetMl: fallbackWaterTarget,
+        ),
+    ]);
   }
 
   void _selectTab(int index) {
