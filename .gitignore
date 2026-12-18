@@ -1,0 +1,67 @@
+# ==========================================
+# File Rahasia & Kredensial (Sangat Krusial)
+# ==========================================
+.env
+*.env
+android/key.properties
+*.jks
+*.keystore
+
+# ==========================================
+# Android Platform Spesifik
+# ==========================================
+# Berisi path absolut SDK laptop lokal (akan merusak build di laptop lain jika ikut terunggah)
+android/local.properties
+**/android/.gradle/
+**/android/captures/
+**/android/**/GeneratedPluginRegistrant.java
+
+# ==========================================
+# Flutter Plugin & Package Legacy
+# ==========================================
+.flutter-plugins
+.packages
+
+# ==========================================
+# Web Platform Spesifik (Jika project dijalankan di Web)
+# ==========================================
+lib/generated_plugin_registrant.dart
+
+# ==========================================
+# iOS & macOS (Jika project dijalankan/dibuild untuk Apple)
+# ==========================================
+**/ios/**/*.mode1v3
+**/ios/**/*.mode2v3
+**/ios/**/*.moved-hint
+**/ios/**/*.pbxuser
+**/ios/**/*.perspectivev3
+**/ios/**/*sync/
+**/ios/**/.sconsign.dblite
+**/ios/**/.tags*
+**/ios/**/.vagrant/
+**/ios/**/DerivedData/
+**/ios/**/Icon?
+**/ios/**/Pods/
+**/ios/**/.symlinks/
+**/ios/**/profile
+**/ios/**/xcuserdata
+**/ios/.generated/
+**/ios/Flutter/App.framework
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/app.flx
+**/ios/Flutter/app.zip
+**/ios/Flutter/flutter_assets/
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/ServiceDefinitions.json
+**/ios/Runner/GeneratedPluginRegistrant.h
+**/ios/Runner/GeneratedPluginRegistrant.m
+
+# ==========================================
+# Windows & Linux Desktop (Ephemeral build files)
+# ==========================================
+**/windows/flutter/ephemeral/
+**/windows/flutter/ephemeral
+**/linux/flutter/ephemeral/
+**/linux/flutter/ephemeral
