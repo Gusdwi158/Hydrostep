@@ -5,6 +5,7 @@ import 'package:hydrostep/providers/auth_provider.dart';
 import 'package:hydrostep/providers/dashboard_provider.dart';
 import 'package:hydrostep/screens/dashboard/dashboard_screen.dart';
 import 'package:hydrostep/screens/profile/profile_about_screen.dart';
+import 'package:hydrostep/screens/water/water_target_screen.dart';
 import 'package:provider/provider.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -65,15 +66,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       DashboardScreen(onNavigateToTab: _selectTab),
-      const _UpcomingModuleScreen(
-        title: 'Hidrasi & Target',
-        moduleName: 'Modul Hidrasi (MinumYuk)',
-        taskCode: 'T06–T09 (Anggota 2)',
-        description:
-            'Fitur tambah cepat minum air (+200/250/500ml), pengaturan target harian, dan riwayat hidrasi akan diintegrasikan pada tab ini.',
-        icon: Icons.water_drop_rounded,
-        accentColor: AppTheme.hydrationBlue,
-      ),
+      const WaterTargetScreen(),
       const _UpcomingModuleScreen(
         title: 'Mulai Olahraga',
         moduleName: 'Modul Olahraga (GerakYuk)',
