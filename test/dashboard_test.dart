@@ -520,10 +520,18 @@ void main() {
     testWidgets('Bottom Navigation Bar dan aksi cepat berpindah antar 4 tab', (
       WidgetTester tester,
     ) async {
+      waterRepository.storedLogs = <WaterLogModel>[
+        WaterLogModel(
+          id: 'w-1',
+          userId: 'user-001',
+          amountMl: 500,
+          loggedAt: DateTime.now(),
+        ),
+      ];
       dashboardRepository.nextSummary = const DashboardSummaryModel(
         todayWaterMl: 500,
         dailyWaterTargetMl: 2000,
-        waterLogsCount: 2,
+        waterLogsCount: 1,
       );
 
       await pumpAuthenticatedApp(tester);
@@ -531,9 +539,14 @@ void main() {
 
       expect(find.byKey(const Key('main_navigation_bar')), findsOneWidget);
 
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('dashboard_quick_water_button')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.byKey(const Key('dashboard_quick_water_button')));
       await tester.pumpAndSettle();
-      expect(find.text('Modul Hidrasi (MinumYuk)'), findsOneWidget);
+      expect(find.text('Hidrasi & Target'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('nav_tab_workout')));
       await tester.pumpAndSettle();

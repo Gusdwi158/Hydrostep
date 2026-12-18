@@ -5,6 +5,7 @@ import 'package:hydrostep/core/utils/app_constants.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
 import 'package:hydrostep/providers/dashboard_provider.dart';
 import 'package:hydrostep/providers/water_provider.dart';
+import 'package:hydrostep/providers/workout_provider.dart';
 import 'package:hydrostep/screens/auth/login_register_screen.dart';
 import 'package:hydrostep/screens/dashboard/main_navigation_screen.dart';
 import 'package:provider/provider.dart';
@@ -23,6 +24,7 @@ class HydroStepApp extends StatelessWidget {
     this.authProvider,
     this.dashboardProvider,
     this.waterProvider,
+    this.workoutProvider,
   });
 
   final bool? isSupabaseReady;
@@ -30,6 +32,7 @@ class HydroStepApp extends StatelessWidget {
   final AuthProvider? authProvider;
   final DashboardProvider? dashboardProvider;
   final WaterProvider? waterProvider;
+  final WorkoutProvider? workoutProvider;
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +68,14 @@ class HydroStepApp extends StatelessWidget {
         else
           ChangeNotifierProvider<WaterProvider>(
             create: (_) => WaterProvider(),
+          ),
+        if (workoutProvider != null)
+          ChangeNotifierProvider<WorkoutProvider>.value(
+            value: workoutProvider!,
+          )
+        else
+          ChangeNotifierProvider<WorkoutProvider>(
+            create: (_) => WorkoutProvider(),
           ),
       ],
       child: MaterialApp(
