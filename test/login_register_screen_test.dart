@@ -5,9 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrostep/core/utils/app_constants.dart';
 import 'package:hydrostep/core/utils/form_validators.dart';
 import 'package:hydrostep/main.dart';
+import 'package:hydrostep/models/dashboard_summary_model.dart';
 import 'package:hydrostep/models/profile_model.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
+import 'package:hydrostep/providers/dashboard_provider.dart';
 import 'package:hydrostep/repositories/auth_repository.dart';
+import 'package:hydrostep/repositories/dashboard_repository.dart';
 
 class _TestAuthRepository extends AuthRepository {
   UserProfileModel? storedProfile;
@@ -78,6 +81,24 @@ class _TestAuthRepository extends AuthRepository {
   }
 }
 
+class _StubDashboardRepository extends DashboardRepository {
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Future<DashboardSummaryModel> getTodaySummary({
+    required String userId,
+    int fallbackWaterTargetMl = AppConstants.defaultDailyWaterTargetMl,
+    int fallbackStepTarget = AppConstants.defaultDailyStepTarget,
+    DateTime? referenceDate,
+  }) async {
+    return DashboardSummaryModel(
+      dailyWaterTargetMl: fallbackWaterTargetMl,
+      dailyStepTarget: fallbackStepTarget,
+    );
+  }
+}
+
 void main() {
   group('FormValidators', () {
     test('validasi nama lengkap menolak nilai kosong dan terlalu pendek', () {
@@ -116,10 +137,14 @@ void main() {
   group('LoginRegisterScreen & AuthGate', () {
     late _TestAuthRepository repository;
     late AuthProvider authProvider;
+    late DashboardProvider dashboardProvider;
 
     setUp(() {
       repository = _TestAuthRepository();
       authProvider = AuthProvider(authRepository: repository);
+      dashboardProvider = DashboardProvider(
+        dashboardRepository: _StubDashboardRepository(),
+      );
     });
 
     Future<void> pumpApp(WidgetTester tester) async {
@@ -134,6 +159,7 @@ void main() {
         HydroStepApp(
           isSupabaseReady: true,
           authProvider: authProvider,
+          dashboardProvider: dashboardProvider,
         ),
       );
     }
@@ -233,9 +259,12 @@ void main() {
       expect(find.text('Dashboard ${AppConstants.appName}'), findsOneWidget);
       expect(find.text('Halo, Bagus Brihaspati!'), findsOneWidget);
 
+      await tester.tap(find.byKey(const Key('nav_tab_profile')));
+      await tester.pumpAndSettle();
+
       await tapVisible(
         tester,
-        find.byKey(const Key('dashboard_placeholder_logout_button')),
+        find.byKey(const Key('profile_placeholder_logout_button')),
       );
       await tester.pumpAndSettle();
 

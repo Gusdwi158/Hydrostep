@@ -3,7 +3,9 @@ import 'package:hydrostep/core/config/supabase_config.dart';
 import 'package:hydrostep/core/theme/app_theme.dart';
 import 'package:hydrostep/core/utils/app_constants.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
+import 'package:hydrostep/providers/dashboard_provider.dart';
 import 'package:hydrostep/screens/auth/login_register_screen.dart';
+import 'package:hydrostep/screens/dashboard/main_navigation_screen.dart';
 import 'package:provider/provider.dart';
 
 Future<void> main() async {
@@ -18,11 +20,13 @@ class HydroStepApp extends StatelessWidget {
     this.isSupabaseReady,
     this.supabaseErrorMessage,
     this.authProvider,
+    this.dashboardProvider,
   });
 
   final bool? isSupabaseReady;
   final String? supabaseErrorMessage;
   final AuthProvider? authProvider;
+  final DashboardProvider? dashboardProvider;
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +46,14 @@ class HydroStepApp extends StatelessWidget {
               }
               return provider;
             },
+          ),
+        if (dashboardProvider != null)
+          ChangeNotifierProvider<DashboardProvider>.value(
+            value: dashboardProvider!,
+          )
+        else
+          ChangeNotifierProvider<DashboardProvider>(
+            create: (_) => DashboardProvider(),
           ),
       ],
       child: MaterialApp(
@@ -80,7 +92,7 @@ class AuthGate extends StatelessWidget {
     }
 
     if (authProvider.isAuthenticated) {
-      return const _DashboardPlaceholderScreen();
+      return const MainNavigationScreen();
     }
 
     return const LoginRegisterScreen();
@@ -182,153 +194,6 @@ class _SupabaseConfigRequiredScreen extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DashboardPlaceholderScreen extends StatelessWidget {
-  const _DashboardPlaceholderScreen();
-
-  Future<void> _handleLogout(BuildContext context) async {
-    final authProvider = context.read<AuthProvider>();
-    final success = await authProvider.logout();
-
-    if (!context.mounted) {
-      return;
-    }
-
-    if (!success && authProvider.errorMessage != null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(authProvider.errorMessage!),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final authProvider = context.watch<AuthProvider>();
-    final profile = authProvider.userProfile;
-    final isLoading = authProvider.isLoading;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Dashboard ${AppConstants.appName}'),
-        actions: [
-          IconButton(
-            tooltip: 'Keluar',
-            onPressed: isLoading ? null : () => _handleLogout(context),
-            icon: const Icon(Icons.logout_rounded),
-          ),
-        ],
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            CircleAvatar(
-                              backgroundColor: colorScheme.primaryContainer,
-                              foregroundColor: colorScheme.onPrimaryContainer,
-                              child: const Icon(Icons.person_rounded),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Halo, ${profile?.fullName ?? 'Pengguna'}!',
-                                    style: textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  if (authProvider.userEmail != null)
-                                    Text(
-                                      authProvider.userEmail!,
-                                      style: textTheme.bodySmall?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        const Divider(),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Target Harian Akun',
-                          style: textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Target Air: ${profile?.dailyWaterTargetMl ?? AppConstants.defaultDailyWaterTargetMl} ml / hari',
-                          style: textTheme.bodyMedium,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Target Langkah: ${profile?.dailyStepTarget ?? AppConstants.defaultDailyStepTarget} langkah / hari',
-                          style: textTheme.bodyMedium,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Autentikasi berhasil. Tampilan Dashboard Harian lengkap dan Navigasi Utama akan dibangun pada task T04.',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  key: const Key('dashboard_placeholder_logout_button'),
-                  onPressed: isLoading ? null : () => _handleLogout(context),
-                  icon: isLoading
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: colorScheme.primary,
-                          ),
-                        )
-                      : const Icon(Icons.logout_rounded),
-                  label: Text(isLoading ? 'Sedang keluar...' : 'Keluar Akun'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
         ),
