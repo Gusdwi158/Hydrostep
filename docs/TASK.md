@@ -28,7 +28,7 @@ Dokumen ini memecah kebutuhan dari `docs/PRD.md` menjadi task kecil ber-ID (`T01
 | :--- | :--- | :--- | :--- | :---: |
 | **T06** | **Model, Repository & Provider Hidrasi (`Water`)** | Anggota 2 | `WaterLogModel`, `WaterRepository`, dan `WaterProvider` mampu melakukan CRUD ke tabel `water_logs` serta membaca/memperbarui `daily_water_target_ml` di tabel `profiles` sesuai `user_id` aktif. | `[x]` |
 | **T07** | **Hidrasi & Target Screen (Tambah Cepat & Target)** | Anggota 2 | Menampilkan progress bar/visualisasi air hari ini; tombol cepat (+200ml, +250ml, +500ml) dan input manual berfungsi dengan validasi angka > 0; dialog ubah target harian tersimpan ke Supabase dan langsung memperbarui UI. | `[x]` |
-| **T08** | **Riwayat Hidrasi Screen (Filter, Edit & Hapus)** | Anggota 2 | Menampilkan daftar `water_logs` urut terbaru; fitur filter berdasarkan tanggal berjalan; pengguna bisa mengedit jumlah/catatan dan menghapus log dengan konfirmasi dialog; tersedia *loading*, *empty*, dan *error state*. | `[ ]` |
+| **T08** | **Riwayat Hidrasi Screen (Filter, Edit & Hapus)** | Anggota 2 | Menampilkan daftar `water_logs` urut terbaru; fitur filter berdasarkan tanggal berjalan; pengguna bisa mengedit jumlah/catatan dan menghapus log dengan konfirmasi dialog; tersedia *loading*, *empty*, dan *error state*. | `[x]` |
 | **T09** | **Integrasi Sinkronisasi Hidrasi ke Dashboard** | Anggota 2 | Setiap penambahan, edit, atau penghapusan log minum air langsung memperbarui angka ringkasan hidrasi di Dashboard tanpa perlu *restart* aplikasi. | `[ ]` |
 
 ---

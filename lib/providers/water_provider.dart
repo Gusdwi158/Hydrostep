@@ -8,29 +8,55 @@ import 'package:hydrostep/repositories/water_repository.dart';
 class WaterProvider extends ChangeNotifier {
   WaterProvider({WaterRepository? waterRepository})
     : _waterRepository = waterRepository ?? WaterRepository(),
-      _selectedDate = _normalizeDate(DateTime.now());
+      _selectedDate = _normalizeDate(DateTime.now()),
+      _historyFilterDate = _normalizeDate(DateTime.now());
 
   final WaterRepository _waterRepository;
 
   List<WaterLogModel> _logs = <WaterLogModel>[];
+  List<WaterLogModel> _historyLogs = <WaterLogModel>[];
   int _dailyTargetMl = AppConstants.defaultDailyWaterTargetMl;
   DateTime _selectedDate;
+  DateTime? _historyFilterDate;
   bool _isLoading = false;
+  bool _isHistoryLoading = false;
   bool _isSubmitting = false;
   bool _hasLoaded = false;
+  bool _hasHistoryLoaded = false;
   String? _errorMessage;
+  String? _historyErrorMessage;
   String? _loadedUserId;
   int _requestToken = 0;
+  int _historyRequestToken = 0;
   bool _isDisposed = false;
 
   List<WaterLogModel> get logs => List<WaterLogModel>.unmodifiable(_logs);
+  List<WaterLogModel> get historyLogs =>
+      List<WaterLogModel>.unmodifiable(_historyLogs);
   int get dailyTargetMl => _dailyTargetMl;
   DateTime get selectedDate => _selectedDate;
+  DateTime? get historyFilterDate => _historyFilterDate;
+  bool get isShowingAllHistory => _historyFilterDate == null;
   bool get isLoading => _isLoading;
+  bool get isHistoryLoading => _isHistoryLoading;
   bool get isSubmitting => _isSubmitting;
   bool get hasLoaded => _hasLoaded;
+  bool get hasHistoryLoaded => _hasHistoryLoaded;
   String? get errorMessage => _errorMessage;
+  String? get historyErrorMessage => _historyErrorMessage;
   String? get loadedUserId => _loadedUserId;
+
+  int get historyTotalWaterMl {
+    var total = 0;
+    for (final log in _historyLogs) {
+      if (log.amountMl > 0) {
+        total += log.amountMl;
+      }
+    }
+    return total;
+  }
+
+  int get historyLogsCount => _historyLogs.length;
 
   int get totalWaterMl {
     var total = 0;
@@ -74,10 +100,14 @@ class WaterProvider extends ChangeNotifier {
 
     if (isSwitchingUser) {
       _logs = <WaterLogModel>[];
+      _historyLogs = <WaterLogModel>[];
       _dailyTargetMl = fallbackTargetMl > 0
           ? fallbackTargetMl
           : AppConstants.defaultDailyWaterTargetMl;
       _hasLoaded = false;
+      _hasHistoryLoaded = false;
+      _historyErrorMessage = null;
+      _historyFilterDate = _normalizeDate(DateTime.now());
     }
 
     _selectedDate = targetDate;
@@ -131,6 +161,59 @@ class WaterProvider extends ChangeNotifier {
     );
   }
 
+  Future<void> loadWaterHistory({
+    required String userId,
+    DateTime? date,
+    bool showAll = false,
+  }) async {
+    final targetDate = showAll
+        ? null
+        : _normalizeDate(date ?? _historyFilterDate ?? DateTime.now());
+    final currentToken = ++_historyRequestToken;
+    final isSwitchingUser = _loadedUserId != null && _loadedUserId != userId;
+
+    if (isSwitchingUser) {
+      _historyLogs = <WaterLogModel>[];
+      _hasHistoryLoaded = false;
+    }
+
+    _historyFilterDate = targetDate;
+    _isHistoryLoading = true;
+    _historyErrorMessage = null;
+    _safeNotifyListeners();
+
+    try {
+      final fetchedLogs = await _waterRepository.getWaterLogs(
+        userId: userId,
+        date: targetDate,
+      );
+
+      if (currentToken != _historyRequestToken || _isDisposed) {
+        return;
+      }
+
+      fetchedLogs.sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+      _historyLogs = fetchedLogs;
+      _loadedUserId = userId;
+      _hasHistoryLoaded = true;
+    } on WaterFailure catch (e) {
+      if (currentToken != _historyRequestToken || _isDisposed) {
+        return;
+      }
+      _historyErrorMessage = e.message;
+    } catch (_) {
+      if (currentToken != _historyRequestToken || _isDisposed) {
+        return;
+      }
+      _historyErrorMessage = 'Gagal memuat riwayat hidrasi. Silakan coba lagi.';
+    } finally {
+      if (currentToken == _historyRequestToken && !_isDisposed) {
+        _isHistoryLoading = false;
+        _safeNotifyListeners();
+      }
+    }
+  }
+
   Future<bool> addWaterLog({
     required String userId,
     required int amountMl,
@@ -155,6 +238,12 @@ class WaterProvider extends ChangeNotifier {
 
       if (_isSameDate(created.loggedAt, _selectedDate)) {
         _logs = <WaterLogModel>[created, ..._logs]
+          ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+      }
+      if (_hasHistoryLoaded &&
+          (_historyFilterDate == null ||
+              _isSameDate(created.loggedAt, _historyFilterDate!))) {
+        _historyLogs = <WaterLogModel>[created, ..._historyLogs]
           ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
       }
       _loadedUserId = userId;
@@ -208,6 +297,18 @@ class WaterProvider extends ChangeNotifier {
         nextLogs.sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
       }
       _logs = nextLogs;
+
+      if (_hasHistoryLoaded) {
+        final nextHistoryLogs = _historyLogs
+            .where((item) => item.id != logId)
+            .toList();
+        if (_historyFilterDate == null ||
+            _isSameDate(updated.loggedAt, _historyFilterDate!)) {
+          nextHistoryLogs.add(updated);
+          nextHistoryLogs.sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+        }
+        _historyLogs = nextHistoryLogs;
+      }
       return true;
     } on WaterFailure catch (e) {
       if (!_isDisposed) {
@@ -243,6 +344,9 @@ class WaterProvider extends ChangeNotifier {
       }
 
       _logs = _logs.where((item) => item.id != logId).toList();
+      if (_hasHistoryLoaded) {
+        _historyLogs = _historyLogs.where((item) => item.id != logId).toList();
+      }
       return true;
     } on WaterFailure catch (e) {
       if (!_isDisposed) {
@@ -305,15 +409,28 @@ class WaterProvider extends ChangeNotifier {
     }
   }
 
+  void clearHistoryError() {
+    if (_historyErrorMessage != null) {
+      _historyErrorMessage = null;
+      _safeNotifyListeners();
+    }
+  }
+
   void reset() {
     _requestToken++;
+    _historyRequestToken++;
     _logs = <WaterLogModel>[];
+    _historyLogs = <WaterLogModel>[];
     _dailyTargetMl = AppConstants.defaultDailyWaterTargetMl;
     _selectedDate = _normalizeDate(DateTime.now());
+    _historyFilterDate = _normalizeDate(DateTime.now());
     _isLoading = false;
+    _isHistoryLoading = false;
     _isSubmitting = false;
     _hasLoaded = false;
+    _hasHistoryLoaded = false;
     _errorMessage = null;
+    _historyErrorMessage = null;
     _loadedUserId = null;
     _safeNotifyListeners();
   }
