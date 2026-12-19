@@ -4,6 +4,8 @@ import 'package:hydrostep/core/utils/app_constants.dart';
 import 'package:hydrostep/core/utils/formatters.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
 import 'package:hydrostep/providers/dashboard_provider.dart';
+import 'package:hydrostep/providers/water_provider.dart';
+import 'package:hydrostep/providers/workout_provider.dart';
 import 'package:hydrostep/widgets/state_views.dart';
 import 'package:provider/provider.dart';
 
@@ -61,6 +63,8 @@ class ProfileAboutScreen extends StatelessWidget {
 
     final authProvider = context.read<AuthProvider>();
     final dashboardProvider = context.read<DashboardProvider>();
+    final waterProvider = context.read<WaterProvider>();
+    final workoutProvider = context.read<WorkoutProvider>();
     final success = await authProvider.logout();
 
     if (!context.mounted) {
@@ -69,6 +73,8 @@ class ProfileAboutScreen extends StatelessWidget {
 
     if (success) {
       dashboardProvider.reset();
+      waterProvider.reset();
+      workoutProvider.reset();
       return;
     }
 

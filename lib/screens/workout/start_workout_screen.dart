@@ -1844,7 +1844,9 @@ class _ManualStepsDialogState extends State<_ManualStepsDialog> {
                 controller: _controller,
                 autofocus: true,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[-0-9]')),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'Jumlah Langkah',
                   hintText: 'Contoh: 500',

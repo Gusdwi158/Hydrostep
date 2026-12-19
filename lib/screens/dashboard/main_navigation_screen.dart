@@ -3,6 +3,7 @@ import 'package:hydrostep/core/utils/app_constants.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
 import 'package:hydrostep/providers/dashboard_provider.dart';
 import 'package:hydrostep/providers/water_provider.dart';
+import 'package:hydrostep/providers/workout_provider.dart';
 import 'package:hydrostep/screens/dashboard/dashboard_screen.dart';
 import 'package:hydrostep/screens/profile/profile_about_screen.dart';
 import 'package:hydrostep/screens/water/water_target_screen.dart';
@@ -35,6 +36,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     final authProvider = context.read<AuthProvider>();
     final dashboardProvider = context.read<DashboardProvider>();
     final waterProvider = context.read<WaterProvider>();
+    final workoutProvider = context.read<WorkoutProvider>();
     final userId = authProvider.userId;
     if (userId == null) {
       return;
@@ -45,8 +47,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     final shouldLoadWater =
         waterProvider.loadedUserId != userId ||
         (!waterProvider.hasLoaded && !waterProvider.isLoading);
+    final shouldLoadWorkout =
+        workoutProvider.loadedUserId != userId ||
+        (!workoutProvider.hasLoaded && !workoutProvider.isLoading);
 
-    if (!shouldLoadDashboard && !shouldLoadWater) {
+    if (!shouldLoadDashboard && !shouldLoadWater && !shouldLoadWorkout) {
       return;
     }
 
@@ -68,6 +73,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           userId: userId,
           date: DateTime.now(),
           fallbackTargetMl: fallbackWaterTarget,
+        ),
+      if (shouldLoadWorkout)
+        workoutProvider.loadWorkoutData(
+          userId: userId,
+          date: DateTime.now(),
+          fallbackStepTarget: fallbackStepTarget,
         ),
     ]);
   }

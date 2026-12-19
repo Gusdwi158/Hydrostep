@@ -284,7 +284,15 @@ class AuthRepository {
     if (message.contains('network') ||
         message.contains('socketexception') ||
         message.contains('failed host lookup') ||
-        message.contains('clientexception')) {
+        message.contains('clientexception') ||
+        message.contains('failed to fetch') ||
+        message.contains('xmlhttprequest') ||
+        message.contains('connection refused') ||
+        message.contains('connection closed') ||
+        message.contains('connection terminated') ||
+        message.contains('handshakeexception') ||
+        message.contains('no address associated with hostname') ||
+        message.contains('software caused connection abort')) {
       return 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.';
     }
 
@@ -314,7 +322,15 @@ class AuthRepository {
     if (message.contains('socketexception') ||
         message.contains('failed host lookup') ||
         message.contains('clientexception') ||
-        message.contains('connection refused')) {
+        message.contains('connection refused') ||
+        message.contains('failed to fetch') ||
+        message.contains('xmlhttprequest') ||
+        message.contains('connection closed') ||
+        message.contains('connection terminated') ||
+        message.contains('handshakeexception') ||
+        message.contains('no address associated with hostname') ||
+        message.contains('software caused connection abort') ||
+        message.contains('network')) {
       return 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.';
     }
     return 'Terjadi kesalahan yang tidak terduga. Silakan coba lagi.';

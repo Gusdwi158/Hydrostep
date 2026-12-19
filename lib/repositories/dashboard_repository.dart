@@ -157,7 +157,13 @@ class DashboardRepository {
         message.contains('failed host lookup') ||
         message.contains('clientexception') ||
         message.contains('connection refused') ||
+        message.contains('failed to fetch') ||
         message.contains('xmlhttprequest') ||
+        message.contains('connection closed') ||
+        message.contains('connection terminated') ||
+        message.contains('handshakeexception') ||
+        message.contains('no address associated with hostname') ||
+        message.contains('software caused connection abort') ||
         message.contains('network')) {
       return 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.';
     }

@@ -5,6 +5,7 @@ import 'package:hydrostep/core/utils/app_constants.dart';
 import 'package:hydrostep/core/utils/formatters.dart';
 import 'package:hydrostep/models/water_log_model.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
+import 'package:hydrostep/providers/dashboard_provider.dart';
 import 'package:hydrostep/providers/water_provider.dart';
 import 'package:hydrostep/screens/water/water_history_screen.dart';
 import 'package:hydrostep/widgets/state_views.dart';
@@ -142,71 +143,10 @@ class _WaterTargetScreenState extends State<WaterTargetScreen> {
   }
 
   Future<void> _showEditTargetDialog(int currentTargetMl) async {
-    final formKey = GlobalKey<FormState>();
-    final controller = TextEditingController(text: currentTargetMl.toString());
-
     final newTarget = await showDialog<int>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Ubah Target Harian'),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Masukkan target asupan air minum harian Anda dalam satuan mililiter (ml).',
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  key: const Key('water_target_dialog_input'),
-                  controller: controller,
-                  autofocus: true,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: const InputDecoration(
-                    labelText: 'Target Harian (ml)',
-                    hintText: 'Contoh: 2000',
-                    suffixText: 'ml',
-                    prefixIcon: Icon(Icons.flag_rounded),
-                  ),
-                  validator: (value) {
-                    final trimmed = value?.trim() ?? '';
-                    if (trimmed.isEmpty) {
-                      return 'Target harian wajib diisi.';
-                    }
-                    final parsed = int.tryParse(trimmed);
-                    if (parsed == null || parsed <= 0) {
-                      return 'Target harian harus lebih dari 0 ml.';
-                    }
-                    return null;
-                  },
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              key: const Key('water_target_dialog_save_button'),
-              onPressed: () {
-                if (formKey.currentState?.validate() ?? false) {
-                  Navigator.of(dialogContext).pop(int.parse(controller.text.trim()));
-                }
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _EditWaterTargetDialog(currentTargetMl: currentTargetMl),
     );
-
-    controller.dispose();
 
     if (newTarget == null || !mounted) {
       return;
@@ -217,7 +157,10 @@ class _WaterTargetScreenState extends State<WaterTargetScreen> {
     final userId = authProvider.userId;
 
     if (userId == null) {
-      _showSnackBar('Sesi pengguna tidak ditemukan. Silakan masuk ulang.', isError: true);
+      _showSnackBar(
+        'Sesi pengguna tidak ditemukan. Silakan masuk ulang.',
+        isError: true,
+      );
       return;
     }
 
@@ -231,6 +174,13 @@ class _WaterTargetScreenState extends State<WaterTargetScreen> {
     }
 
     if (success) {
+      try {
+        context.read<DashboardProvider>().syncTargets(
+          dailyWaterTargetMl: newTarget,
+        );
+      } on ProviderNotFoundException {
+        // Aman bila WaterTargetScreen dirender terpisah saat pengujian unit/widget.
+      }
       await authProvider.refreshProfile();
       if (!mounted) {
         return;
@@ -741,7 +691,9 @@ class _ManualWaterInputCard extends StatelessWidget {
                 controller: amountController,
                 enabled: !isSubmitting,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[-0-9]')),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'Jumlah Air (ml)',
                   hintText: 'Contoh: 350',
@@ -919,6 +871,100 @@ class _WaterLogPreviewTile extends StatelessWidget {
           color: colorScheme.onSurfaceVariant,
         ),
       ),
+    );
+  }
+}
+
+class _EditWaterTargetDialog extends StatefulWidget {
+  const _EditWaterTargetDialog({required this.currentTargetMl});
+
+  final int currentTargetMl;
+
+  @override
+  State<_EditWaterTargetDialog> createState() => _EditWaterTargetDialogState();
+}
+
+class _EditWaterTargetDialogState extends State<_EditWaterTargetDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.currentTargetMl.toString(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_formKey.currentState?.validate() ?? false) {
+      Navigator.of(context).pop(int.parse(_controller.text.trim()));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Ubah Target Harian'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Masukkan target asupan air minum harian Anda dalam satuan mililiter (ml).',
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                key: const Key('water_target_dialog_input'),
+                controller: _controller,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[-0-9]')),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Target Harian (ml)',
+                  hintText: 'Contoh: 2000',
+                  suffixText: 'ml',
+                  prefixIcon: Icon(Icons.flag_rounded),
+                ),
+                validator: (value) {
+                  final trimmed = value?.trim() ?? '';
+                  if (trimmed.isEmpty) {
+                    return 'Target harian wajib diisi.';
+                  }
+                  final parsed = int.tryParse(trimmed);
+                  if (parsed == null || parsed <= 0) {
+                    return 'Target harian harus lebih dari 0 ml.';
+                  }
+                  return null;
+                },
+                onFieldSubmitted: (_) => _submit(),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          key: const Key('water_target_dialog_save_button'),
+          onPressed: _submit,
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

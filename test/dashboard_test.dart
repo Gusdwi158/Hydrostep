@@ -167,6 +167,8 @@ class _FakeWaterRepository extends WaterRepository {
 class _FakeWorkoutRepository extends WorkoutRepository {
   List<WorkoutLogModel> storedLogs = <WorkoutLogModel>[];
   int storedStepTarget = AppConstants.defaultDailyStepTarget;
+  WorkoutFailure? nextFailure;
+  int fetchCount = 0;
 
   @override
   bool get isAvailable => true;
@@ -177,6 +179,10 @@ class _FakeWorkoutRepository extends WorkoutRepository {
     DateTime? date,
     String? activityType,
   }) async {
+    fetchCount++;
+    if (nextFailure != null) {
+      throw nextFailure!;
+    }
     return List<WorkoutLogModel>.from(storedLogs);
   }
 
@@ -185,7 +191,81 @@ class _FakeWorkoutRepository extends WorkoutRepository {
     required String userId,
     int fallbackTarget = AppConstants.defaultDailyStepTarget,
   }) async {
+    if (nextFailure != null) {
+      throw nextFailure!;
+    }
     return storedStepTarget;
+  }
+
+  @override
+  Future<WorkoutLogModel> addWorkoutLog({
+    required String userId,
+    required String activityType,
+    required int durationSeconds,
+    int stepsCount = 0,
+    String? photoUrl,
+    String? note,
+    DateTime? loggedAt,
+  }) async {
+    if (nextFailure != null) {
+      throw nextFailure!;
+    }
+    final created = WorkoutLogModel(
+      id: 'workout-${storedLogs.length + 1}',
+      userId: userId,
+      activityType: activityType,
+      durationSeconds: durationSeconds,
+      stepsCount: stepsCount,
+      photoUrl: photoUrl,
+      note: note,
+      loggedAt: loggedAt ?? DateTime.now(),
+    );
+    storedLogs.insert(0, created);
+    return created;
+  }
+
+  @override
+  Future<WorkoutLogModel> updateWorkoutLog({
+    required String logId,
+    required String userId,
+    required String activityType,
+    required int durationSeconds,
+    int stepsCount = 0,
+    String? photoUrl,
+    String? note,
+    DateTime? loggedAt,
+  }) async {
+    if (nextFailure != null) {
+      throw nextFailure!;
+    }
+    final index = storedLogs.indexWhere((item) => item.id == logId);
+    final existing = index >= 0 ? storedLogs[index] : null;
+    final updated = WorkoutLogModel(
+      id: logId,
+      userId: userId,
+      activityType: activityType,
+      durationSeconds: durationSeconds,
+      stepsCount: stepsCount,
+      photoUrl: photoUrl ?? existing?.photoUrl,
+      note: note,
+      loggedAt: loggedAt ?? existing?.loggedAt ?? DateTime.now(),
+    );
+    if (index >= 0) {
+      storedLogs[index] = updated;
+    }
+    return updated;
+  }
+
+  @override
+  Future<void> deleteWorkoutLog({
+    required String logId,
+    required String userId,
+    String? photoUrl,
+  }) async {
+    if (nextFailure != null) {
+      throw nextFailure!;
+    }
+    storedLogs.removeWhere((item) => item.id == logId);
   }
 }
 
@@ -414,6 +494,24 @@ void main() {
           loggedAt: DateTime.now(),
         ),
       ];
+      workoutRepository.storedLogs = <WorkoutLogModel>[
+        WorkoutLogModel(
+          id: 'wk-1',
+          userId: 'user-001',
+          activityType: WorkoutActivityTypes.walking,
+          durationSeconds: 900,
+          stepsCount: 1200,
+          loggedAt: DateTime.now(),
+        ),
+        WorkoutLogModel(
+          id: 'wk-2',
+          userId: 'user-001',
+          activityType: WorkoutActivityTypes.running,
+          durationSeconds: 1200,
+          stepsCount: 2000,
+          loggedAt: DateTime.now(),
+        ),
+      ];
       dashboardRepository.nextSummary = const DashboardSummaryModel(
         todayWaterMl: 1250,
         dailyWaterTargetMl: 2000,
@@ -450,6 +548,24 @@ void main() {
           loggedAt: DateTime.now(),
         ),
       ];
+      workoutRepository.storedLogs = <WorkoutLogModel>[
+        WorkoutLogModel(
+          id: 'wk-1',
+          userId: 'user-001',
+          activityType: WorkoutActivityTypes.walking,
+          durationSeconds: 1200,
+          stepsCount: 2500,
+          loggedAt: DateTime.now(),
+        ),
+        WorkoutLogModel(
+          id: 'wk-2',
+          userId: 'user-001',
+          activityType: WorkoutActivityTypes.running,
+          durationSeconds: 1200,
+          stepsCount: 2500,
+          loggedAt: DateTime.now(),
+        ),
+      ];
       dashboardRepository.nextSummary = const DashboardSummaryModel(
         todayWaterMl: 2000,
         dailyWaterTargetMl: 2000,
@@ -461,6 +577,7 @@ void main() {
       );
 
       final previousWaterFetchCount = waterRepository.fetchCount;
+      final previousWorkoutFetchCount = workoutRepository.fetchCount;
       await tester.fling(
         find.byType(ListView),
         const Offset(0, 400),
@@ -470,6 +587,10 @@ void main() {
 
       expect(dashboardRepository.fetchCount, 2);
       expect(waterRepository.fetchCount, greaterThan(previousWaterFetchCount));
+      expect(
+        workoutRepository.fetchCount,
+        greaterThan(previousWorkoutFetchCount),
+      );
       expect(find.text('2.000 ml'), findsOneWidget);
       expect(find.text('Target minum air harian sudah tercapai!'), findsOneWidget);
       expect(find.text('40 menit'), findsOneWidget);
@@ -547,6 +668,55 @@ void main() {
       await waterProvider.deleteWaterLog(logId: logId, userId: 'user-001');
       await tester.pumpAndSettle();
       expect(find.text('0 ml'), findsOneWidget);
+      expect(find.byKey(const Key('dashboard_empty_state')), findsOneWidget);
+    });
+
+    testWidgets('perubahan sesi olahraga di WorkoutProvider langsung sinkron ke Dashboard', (
+      WidgetTester tester,
+    ) async {
+      await pumpAuthenticatedApp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('dashboard_empty_state')), findsOneWidget);
+      expect(find.text('0 menit'), findsOneWidget);
+      expect(find.text('0 langkah'), findsOneWidget);
+
+      await workoutProvider.addWorkoutLog(
+        userId: 'user-001',
+        activityType: WorkoutActivityTypes.running,
+        durationSeconds: 1500,
+        stepsCount: 2500,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('dashboard_empty_state')), findsNothing);
+      expect(find.text('25 menit'), findsOneWidget);
+      expect(find.text('2.500 langkah'), findsOneWidget);
+      expect(find.text('50%'), findsOneWidget);
+      expect(find.text('1 sesi olahraga tercatat hari ini'), findsOneWidget);
+
+      final workoutLogId = workoutProvider.logs.first.id;
+      await workoutProvider.updateWorkoutLog(
+        logId: workoutLogId,
+        userId: 'user-001',
+        activityType: WorkoutActivityTypes.running,
+        durationSeconds: 1800,
+        stepsCount: 4000,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('30 menit'), findsOneWidget);
+      expect(find.text('4.000 langkah'), findsOneWidget);
+      expect(find.text('80%'), findsOneWidget);
+
+      await workoutProvider.deleteWorkoutLog(
+        logId: workoutLogId,
+        userId: 'user-001',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('0 menit'), findsOneWidget);
+      expect(find.text('0 langkah'), findsOneWidget);
       expect(find.byKey(const Key('dashboard_empty_state')), findsOneWidget);
     });
 

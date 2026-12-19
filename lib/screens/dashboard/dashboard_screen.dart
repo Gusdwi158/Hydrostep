@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:hydrostep/core/theme/app_theme.dart';
 import 'package:hydrostep/core/utils/app_constants.dart';
 import 'package:hydrostep/core/utils/formatters.dart';
-import 'package:hydrostep/models/dashboard_summary_model.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
 import 'package:hydrostep/providers/dashboard_provider.dart';
 import 'package:hydrostep/providers/water_provider.dart';
+import 'package:hydrostep/providers/workout_provider.dart';
 import 'package:hydrostep/widgets/state_views.dart';
 import 'package:provider/provider.dart';
 
@@ -21,6 +21,7 @@ class DashboardScreen extends StatelessWidget {
     final authProvider = context.read<AuthProvider>();
     final dashboardProvider = context.read<DashboardProvider>();
     final waterProvider = context.read<WaterProvider>();
+    final workoutProvider = context.read<WorkoutProvider>();
     final userId = authProvider.userId;
 
     if (userId == null) {
@@ -46,6 +47,11 @@ class DashboardScreen extends StatelessWidget {
         date: DateTime.now(),
         fallbackTargetMl: fallbackWaterTarget,
       ),
+      workoutProvider.loadWorkoutData(
+        userId: userId,
+        date: DateTime.now(),
+        fallbackStepTarget: fallbackStepTarget,
+      ),
     ]);
   }
 
@@ -53,6 +59,7 @@ class DashboardScreen extends StatelessWidget {
     final authProvider = context.read<AuthProvider>();
     final dashboardProvider = context.read<DashboardProvider>();
     final waterProvider = context.read<WaterProvider>();
+    final workoutProvider = context.read<WorkoutProvider>();
     final userId = authProvider.userId;
 
     if (userId == null) {
@@ -77,6 +84,11 @@ class DashboardScreen extends StatelessWidget {
         date: DateTime.now(),
         fallbackTargetMl: fallbackWaterTarget,
       ),
+      workoutProvider.loadWorkoutData(
+        userId: userId,
+        date: DateTime.now(),
+        fallbackStepTarget: fallbackStepTarget,
+      ),
     ]);
   }
 
@@ -100,31 +112,59 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _retryWorkout(BuildContext context) async {
+    final authProvider = context.read<AuthProvider>();
+    final workoutProvider = context.read<WorkoutProvider>();
+    final userId = authProvider.userId;
+
+    if (userId == null) {
+      return;
+    }
+
+    final fallbackStepTarget =
+        authProvider.userProfile?.dailyStepTarget ??
+        AppConstants.defaultDailyStepTarget;
+
+    await workoutProvider.loadWorkoutData(
+      userId: userId,
+      date: DateTime.now(),
+      fallbackStepTarget: fallbackStepTarget,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final dashboardProvider = context.watch<DashboardProvider>();
     final waterProvider = context.watch<WaterProvider>();
+    final workoutProvider = context.watch<WorkoutProvider>();
     final profile = authProvider.userProfile;
-    final summary = dashboardProvider.summary;
     final displayName = (profile?.fullName.trim().isNotEmpty ?? false)
         ? profile!.fullName.trim()
         : 'Pengguna';
 
     final showInitialLoading =
         (dashboardProvider.isLoading && !dashboardProvider.hasLoaded) ||
-        (waterProvider.isLoading && !waterProvider.hasLoaded);
+        (waterProvider.isLoading && !waterProvider.hasLoaded) ||
+        (workoutProvider.isLoading && !workoutProvider.hasLoaded);
     final showBlockingError =
         dashboardProvider.errorMessage != null && !dashboardProvider.hasLoaded;
     final hasHydrationBlockingError =
         waterProvider.errorMessage != null && !waterProvider.hasLoaded;
+    final hasWorkoutBlockingError =
+        workoutProvider.errorMessage != null && !workoutProvider.hasLoaded;
     final activeRefreshError =
         (dashboardProvider.hasLoaded ? dashboardProvider.errorMessage : null) ??
-        (waterProvider.hasLoaded ? waterProvider.errorMessage : null);
+        (waterProvider.hasLoaded ? waterProvider.errorMessage : null) ??
+        (workoutProvider.hasLoaded ? workoutProvider.errorMessage : null);
     final showInlineRefreshError = activeRefreshError != null;
     final hasWaterActivity =
         waterProvider.totalWaterMl > 0 || waterProvider.logsCount > 0;
-    final isDashboardEmpty = !hasWaterActivity && !summary.hasWorkoutActivity;
+    final hasWorkoutActivity =
+        workoutProvider.totalDurationSeconds > 0 ||
+        workoutProvider.totalStepsCount > 0 ||
+        workoutProvider.sessionsCount > 0;
+    final isDashboardEmpty = !hasWaterActivity && !hasWorkoutActivity;
 
     return Scaffold(
       appBar: AppBar(
@@ -135,7 +175,8 @@ class DashboardScreen extends StatelessWidget {
             onPressed:
                 dashboardProvider.isLoading ||
                     dashboardProvider.isRefreshing ||
-                    waterProvider.isLoading
+                    waterProvider.isLoading ||
+                    workoutProvider.isLoading
                 ? null
                 : () => _handleRefresh(context),
             icon: const Icon(Icons.refresh_rounded),
@@ -175,7 +216,9 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
               ],
-              if (!hasHydrationBlockingError && isDashboardEmpty) ...[
+              if (!hasHydrationBlockingError &&
+                  !hasWorkoutBlockingError &&
+                  isDashboardEmpty) ...[
                 AppEmptyStateCard(
                   key: const Key('dashboard_empty_state'),
                   icon: Icons.wb_sunny_outlined,
@@ -207,10 +250,25 @@ class DashboardScreen extends StatelessWidget {
                   onTapQuickAction: () => onNavigateToTab(1),
                 ),
               const SizedBox(height: 16),
-              _WorkoutSummaryCard(
-                summary: summary,
-                onTapQuickAction: () => onNavigateToTab(2),
-              ),
+              if (hasWorkoutBlockingError)
+                AppErrorStateCard(
+                  key: const Key('dashboard_workout_error_state'),
+                  title: 'Ringkasan Olahraga Gagal Dimuat',
+                  message: workoutProvider.errorMessage!,
+                  retryButtonKey: const Key('dashboard_workout_retry_button'),
+                  onRetry: () => _retryWorkout(context),
+                )
+              else
+                _WorkoutSummaryCard(
+                  todayWorkoutDurationSeconds:
+                      workoutProvider.totalDurationSeconds,
+                  todayStepsCount: workoutProvider.totalStepsCount,
+                  dailyStepTarget: workoutProvider.dailyStepTarget,
+                  workoutSessionsCount: workoutProvider.sessionsCount,
+                  stepProgress: workoutProvider.stepProgress,
+                  stepPercentage: workoutProvider.stepPercentage,
+                  onTapQuickAction: () => onNavigateToTab(2),
+                ),
               const SizedBox(height: 16),
               _QuickNavigationSection(
                 onOpenHydration: () => onNavigateToTab(1),
@@ -523,22 +581,32 @@ class _HydrationSummaryCard extends StatelessWidget {
 
 class _WorkoutSummaryCard extends StatelessWidget {
   const _WorkoutSummaryCard({
-    required this.summary,
+    required this.todayWorkoutDurationSeconds,
+    required this.todayStepsCount,
+    required this.dailyStepTarget,
+    required this.workoutSessionsCount,
+    required this.stepProgress,
+    required this.stepPercentage,
     required this.onTapQuickAction,
   });
 
-  final DashboardSummaryModel summary;
+  final int todayWorkoutDurationSeconds;
+  final int todayStepsCount;
+  final int dailyStepTarget;
+  final int workoutSessionsCount;
+  final double stepProgress;
+  final int stepPercentage;
   final VoidCallback onTapQuickAction;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final formattedDuration =
-        AppFormatters.formatDuration(summary.todayWorkoutDurationSeconds);
-    final formattedSteps = AppFormatters.formatNumber(summary.todayStepsCount);
-    final formattedStepTarget =
-        AppFormatters.formatNumber(summary.dailyStepTarget);
+    final formattedDuration = AppFormatters.formatDuration(
+      todayWorkoutDurationSeconds,
+    );
+    final formattedSteps = AppFormatters.formatNumber(todayStepsCount);
+    final formattedStepTarget = AppFormatters.formatNumber(dailyStepTarget);
 
     return Card(
       key: const Key('dashboard_workout_card'),
@@ -572,8 +640,8 @@ class _WorkoutSummaryCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        summary.workoutSessionsCount > 0
-                            ? '${summary.workoutSessionsCount} sesi olahraga tercatat hari ini'
+                        workoutSessionsCount > 0
+                            ? '$workoutSessionsCount sesi olahraga tercatat hari ini'
                             : 'Belum ada sesi olahraga hari ini',
                         style: textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
@@ -592,7 +660,7 @@ class _WorkoutSummaryCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    '${summary.stepPercentage}%',
+                    '$stepPercentage%',
                     style: textTheme.labelLarge?.copyWith(
                       color: AppTheme.activityGreen,
                       fontWeight: FontWeight.bold,
@@ -645,7 +713,7 @@ class _WorkoutSummaryCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(999),
               child: LinearProgressIndicator(
-                value: summary.stepProgress,
+                value: stepProgress,
                 minHeight: 10,
                 backgroundColor: AppTheme.activityGreen.withValues(alpha: 0.14),
                 valueColor: const AlwaysStoppedAnimation<Color>(

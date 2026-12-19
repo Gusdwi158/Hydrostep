@@ -805,48 +805,52 @@ class _EditWaterLogDialogState extends State<_EditWaterLogDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Edit Catatan Minum'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              key: const Key('water_edit_amount_input'),
-              controller: _amountController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: 'Jumlah Air (ml)',
-                hintText: 'Contoh: 250',
-                suffixText: 'ml',
-                prefixIcon: Icon(Icons.water_drop_outlined),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                key: const Key('water_edit_amount_input'),
+                controller: _amountController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[-0-9]')),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Jumlah Air (ml)',
+                  hintText: 'Contoh: 250',
+                  suffixText: 'ml',
+                  prefixIcon: Icon(Icons.water_drop_outlined),
+                ),
+                validator: (value) {
+                  final trimmed = value?.trim() ?? '';
+                  if (trimmed.isEmpty) {
+                    return 'Jumlah air wajib diisi.';
+                  }
+                  final parsed = int.tryParse(trimmed);
+                  if (parsed == null || parsed <= 0) {
+                    return 'Jumlah air harus lebih dari 0 ml.';
+                  }
+                  return null;
+                },
               ),
-              validator: (value) {
-                final trimmed = value?.trim() ?? '';
-                if (trimmed.isEmpty) {
-                  return 'Jumlah air wajib diisi.';
-                }
-                final parsed = int.tryParse(trimmed);
-                if (parsed == null || parsed <= 0) {
-                  return 'Jumlah air harus lebih dari 0 ml.';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const Key('water_edit_note_input'),
-              controller: _noteController,
-              maxLength: 80,
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
-                labelText: 'Catatan (opsional)',
-                hintText: 'Contoh: Setelah olahraga pagi',
-                prefixIcon: Icon(Icons.notes_rounded),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const Key('water_edit_note_input'),
+                controller: _noteController,
+                maxLength: 80,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  labelText: 'Catatan (opsional)',
+                  hintText: 'Contoh: Setelah olahraga pagi',
+                  prefixIcon: Icon(Icons.notes_rounded),
+                ),
+                onFieldSubmitted: (_) => _submit(),
               ),
-              onFieldSubmitted: (_) => _submit(),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       actions: [
