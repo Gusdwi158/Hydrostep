@@ -9,6 +9,7 @@ import 'package:hydrostep/core/utils/workout_step_detector.dart';
 import 'package:hydrostep/models/workout_log_model.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
 import 'package:hydrostep/providers/workout_provider.dart';
+import 'package:hydrostep/screens/workout/workout_history_detail_screen.dart';
 import 'package:hydrostep/widgets/state_views.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -527,6 +528,14 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
     }
   }
 
+  void _openHistoryScreen() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const WorkoutHistoryDetailScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final workoutProvider = context.watch<WorkoutProvider>();
@@ -545,6 +554,12 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
       appBar: AppBar(
         title: const Text('Mulai Olahraga'),
         actions: [
+          IconButton(
+            key: const Key('workout_history_appbar_button'),
+            tooltip: 'Riwayat Olahraga',
+            onPressed: isBusy ? null : _openHistoryScreen,
+            icon: const Icon(Icons.history_rounded),
+          ),
           IconButton(
             tooltip: 'Muat ulang ringkasan olahraga',
             onPressed: workoutProvider.isLoading || isBusy
@@ -590,6 +605,7 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
                 sessionsCount: workoutProvider.sessionsCount,
                 stepProgress: workoutProvider.stepProgress,
                 stepPercentage: workoutProvider.stepPercentage,
+                onOpenHistory: isBusy ? null : _openHistoryScreen,
               ),
               const SizedBox(height: 16),
             ],
@@ -672,6 +688,7 @@ class _TodayWorkoutSummaryBanner extends StatelessWidget {
     required this.sessionsCount,
     required this.stepProgress,
     required this.stepPercentage,
+    this.onOpenHistory,
   });
 
   final int totalDurationSeconds;
@@ -680,6 +697,7 @@ class _TodayWorkoutSummaryBanner extends StatelessWidget {
   final int sessionsCount;
   final double stepProgress;
   final int stepPercentage;
+  final VoidCallback? onOpenHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -760,11 +778,32 @@ class _TodayWorkoutSummaryBanner extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              '${AppFormatters.formatNumber(totalStepsCount)} / ${AppFormatters.formatNumber(dailyStepTarget)} langkah harian',
-              style: textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${AppFormatters.formatNumber(totalStepsCount)} / ${AppFormatters.formatNumber(dailyStepTarget)} langkah harian',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  key: const Key('workout_open_history_button'),
+                  onPressed: onOpenHistory,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.activityGreen,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(Icons.history_rounded, size: 16),
+                  label: const Text('Riwayat'),
+                ),
+              ],
             ),
           ],
         ),
