@@ -10,10 +10,12 @@ import 'package:hydrostep/models/workout_log_model.dart';
 import 'package:hydrostep/providers/auth_provider.dart';
 import 'package:hydrostep/providers/workout_provider.dart';
 import 'package:hydrostep/widgets/state_views.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 typedef AccelerometerStreamFactory = Stream<AccelerometerEvent> Function();
+typedef WorkoutPhotoPicker = Future<XFile?> Function(ImageSource source);
 
 enum _WorkoutSessionState { idle, running, paused, stopped }
 
@@ -21,9 +23,11 @@ class StartWorkoutScreen extends StatefulWidget {
   const StartWorkoutScreen({
     super.key,
     this.accelerometerStreamFactory,
+    this.photoPicker,
   });
 
   final AccelerometerStreamFactory? accelerometerStreamFactory;
+  final WorkoutPhotoPicker? photoPicker;
 
   @override
   State<StartWorkoutScreen> createState() => _StartWorkoutScreenState();
@@ -31,6 +35,8 @@ class StartWorkoutScreen extends StatefulWidget {
 
 class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
   final WorkoutStepDetector _stepDetector = WorkoutStepDetector();
+  final ImagePicker _imagePicker = ImagePicker();
+  final TextEditingController _noteController = TextEditingController();
 
   String _selectedActivity = WorkoutActivityTypes.walking;
   _WorkoutSessionState _sessionState = _WorkoutSessionState.idle;
@@ -39,6 +45,11 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
   bool _sensorUnavailable = false;
   bool _hasReceivedSensorEvent = false;
   String? _sensorWarningMessage;
+  Uint8List? _selectedPhotoBytes;
+  String? _selectedPhotoName;
+  bool _isPickingPhoto = false;
+  String? _photoErrorMessage;
+  String? _validationErrorMessage;
 
   Timer? _timer;
   StreamSubscription<AccelerometerEvent>? _accelerometerSubscription;
@@ -55,6 +66,7 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
   void dispose() {
     _stopTimer();
     _stopAccelerometer();
+    _noteController.dispose();
     super.dispose();
   }
 
@@ -114,6 +126,7 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
       _sensorUnavailable = false;
       _hasReceivedSensorEvent = false;
       _sensorWarningMessage = null;
+      _validationErrorMessage = null;
       _sessionState = _WorkoutSessionState.running;
     });
     _startTimer();
@@ -151,12 +164,17 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
     _stopTimer();
     _stopAccelerometer();
     _stepDetector.reset();
+    _noteController.clear();
     setState(() {
       _elapsedSeconds = 0;
       _sessionSteps = 0;
       _sensorUnavailable = false;
       _hasReceivedSensorEvent = false;
       _sensorWarningMessage = null;
+      _selectedPhotoBytes = null;
+      _selectedPhotoName = null;
+      _photoErrorMessage = null;
+      _validationErrorMessage = null;
       _sessionState = _WorkoutSessionState.idle;
     });
   }
@@ -169,6 +187,9 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
       }
       setState(() {
         _elapsedSeconds++;
+        if (_elapsedSeconds > 0 && _validationErrorMessage != null) {
+          _validationErrorMessage = null;
+        }
       });
     });
   }
@@ -262,6 +283,191 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
     });
   }
 
+  Future<void> _pickPhoto(ImageSource source) async {
+    final workoutProvider = context.read<WorkoutProvider>();
+    if (_isPickingPhoto ||
+        workoutProvider.isSubmitting ||
+        workoutProvider.isUploadingPhoto) {
+      return;
+    }
+
+    setState(() {
+      _isPickingPhoto = true;
+      _photoErrorMessage = null;
+    });
+
+    try {
+      final pickedFile = widget.photoPicker != null
+          ? await widget.photoPicker!(source)
+          : await _imagePicker.pickImage(
+              source: source,
+              maxWidth: 1600,
+              maxHeight: 1600,
+              imageQuality: 85,
+            );
+
+      if (pickedFile == null || !mounted) {
+        return;
+      }
+
+      final bytes = await pickedFile.readAsBytes();
+      if (!mounted) {
+        return;
+      }
+
+      if (bytes.isEmpty) {
+        setState(() {
+          _photoErrorMessage =
+              'File foto yang dipilih kosong atau tidak valid.';
+        });
+        return;
+      }
+
+      final rawName = pickedFile.name.trim().isNotEmpty
+          ? pickedFile.name.trim()
+          : pickedFile.path
+                .split(RegExp(r'[/\\]'))
+                .where((segment) => segment.isNotEmpty)
+                .lastOrNull ??
+              '';
+      final resolvedName = rawName.isNotEmpty ? rawName : 'workout.jpg';
+
+      setState(() {
+        _selectedPhotoBytes = bytes;
+        _selectedPhotoName = resolvedName;
+        _photoErrorMessage = null;
+      });
+    } on PlatformException catch (e) {
+      if (!mounted) {
+        return;
+      }
+      final code = e.code.toLowerCase();
+      final message =
+          code.contains('denied') || code.contains('permission')
+          ? 'Izin akses kamera/galeri ditolak. Aktifkan izin di pengaturan perangkat lalu coba lagi.'
+          : (source == ImageSource.camera
+                ? 'Kamera tidak tersedia atau gagal dibuka. Anda dapat memilih foto dari Galeri.'
+                : 'Gagal memilih foto dari galeri. Silakan coba lagi.');
+      setState(() {
+        _photoErrorMessage = message;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _photoErrorMessage =
+            'Gagal memuat foto bukti olahraga. Silakan coba lagi.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isPickingPhoto = false;
+        });
+      }
+    }
+  }
+
+  void _removeSelectedPhoto() {
+    final workoutProvider = context.read<WorkoutProvider>();
+    if (workoutProvider.isSubmitting || workoutProvider.isUploadingPhoto) {
+      return;
+    }
+    setState(() {
+      _selectedPhotoBytes = null;
+      _selectedPhotoName = null;
+      _photoErrorMessage = null;
+    });
+  }
+
+  Future<void> _handleSaveSession() async {
+    final authProvider = context.read<AuthProvider>();
+    final workoutProvider = context.read<WorkoutProvider>();
+
+    if (workoutProvider.isSubmitting || workoutProvider.isUploadingPhoto) {
+      return;
+    }
+
+    final userId = authProvider.userId;
+    if (userId == null) {
+      _showSnackBar(
+        'Sesi pengguna tidak ditemukan. Silakan masuk ulang.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (_elapsedSeconds <= 0) {
+      const message =
+          'Durasi olahraga harus lebih dari 0 detik. Mulai timer terlebih dahulu sebelum menyimpan sesi.';
+      setState(() {
+        _validationErrorMessage = message;
+      });
+      _showSnackBar(message, isError: true);
+      return;
+    }
+
+    if (_sessionState == _WorkoutSessionState.running ||
+        _sessionState == _WorkoutSessionState.paused) {
+      _stopTimer();
+      _stopAccelerometer();
+      setState(() {
+        _sessionState = _WorkoutSessionState.stopped;
+      });
+    }
+
+    setState(() {
+      _validationErrorMessage = null;
+    });
+    FocusScope.of(context).unfocus();
+
+    final noteText = _noteController.text.trim();
+    final hadPhoto = _selectedPhotoBytes != null;
+
+    final success = await workoutProvider.addWorkoutLog(
+      userId: userId,
+      activityType: _selectedActivity,
+      durationSeconds: _elapsedSeconds,
+      stepsCount: _sessionSteps,
+      photoBytes: _selectedPhotoBytes,
+      photoFileName: _selectedPhotoName,
+      note: noteText.isEmpty ? null : noteText,
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    if (success) {
+      _resetSession();
+      _showSnackBar(
+        hadPhoto
+            ? 'Sesi olahraga dan foto bukti berhasil disimpan!'
+            : 'Sesi olahraga berhasil disimpan!',
+      );
+    } else {
+      _showSnackBar(
+        workoutProvider.errorMessage ??
+            'Gagal menyimpan sesi olahraga. Silakan coba lagi.',
+        isError: true,
+      );
+    }
+  }
+
+  void _showSnackBar(String message, {bool isError = false}) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError
+            ? Theme.of(context).colorScheme.error
+            : AppTheme.activityGreen,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   String _formatClock(int totalSeconds) {
     final safeSeconds = totalSeconds < 0 ? 0 : totalSeconds;
     final hours = safeSeconds ~/ 3600;
@@ -324,6 +530,8 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
   @override
   Widget build(BuildContext context) {
     final workoutProvider = context.watch<WorkoutProvider>();
+    final isBusy =
+        workoutProvider.isSubmitting || workoutProvider.isUploadingPhoto;
 
     final showInitialLoading =
         workoutProvider.isLoading && !workoutProvider.hasLoaded;
@@ -339,7 +547,9 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
         actions: [
           IconButton(
             tooltip: 'Muat ulang ringkasan olahraga',
-            onPressed: workoutProvider.isLoading ? null : _refreshWorkoutData,
+            onPressed: workoutProvider.isLoading || isBusy
+                ? null
+                : _refreshWorkoutData,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -386,6 +596,7 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
             _ActivitySelectorCard(
               selectedActivity: _selectedActivity,
               isLocked:
+                  isBusy ||
                   _sessionState == _WorkoutSessionState.running ||
                   _sessionState == _WorkoutSessionState.paused,
               iconForActivity: _iconForActivity,
@@ -402,6 +613,7 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
               statusLabel: _statusLabel,
               formattedClock: _formatClock(_elapsedSeconds),
               sessionState: _sessionState,
+              isBusy: isBusy,
               onStart: _startSession,
               onPause: _pauseSession,
               onResume: _resumeSession,
@@ -414,7 +626,8 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
               sensorStatusText: _sensorStatusText,
               sensorUnavailable: _sensorUnavailable,
               isRunning: _sessionState == _WorkoutSessionState.running,
-              canAdjustSteps: _sessionState != _WorkoutSessionState.idle,
+              canAdjustSteps:
+                  !isBusy && _sessionState != _WorkoutSessionState.idle,
               onSimulate10: () => _addSimulatedSteps(10),
               onSimulate50: () => _addSimulatedSteps(50),
               onOpenManualInput: _showManualStepsDialog,
@@ -425,9 +638,25 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
                 activityType: _selectedActivity,
                 elapsedSeconds: _elapsedSeconds,
                 sessionSteps: _sessionSteps,
+                isBusy: isBusy,
                 onReset: _resetSession,
               ),
             ],
+            const SizedBox(height: 16),
+            _WorkoutPhotoAndSaveCard(
+              noteController: _noteController,
+              selectedPhotoBytes: _selectedPhotoBytes,
+              selectedPhotoName: _selectedPhotoName,
+              photoErrorMessage: _photoErrorMessage,
+              validationErrorMessage: _validationErrorMessage,
+              isPickingPhoto: _isPickingPhoto,
+              isUploadingPhoto: workoutProvider.isUploadingPhoto,
+              isSubmitting: workoutProvider.isSubmitting,
+              onPickCamera: () => _pickPhoto(ImageSource.camera),
+              onPickGallery: () => _pickPhoto(ImageSource.gallery),
+              onRemovePhoto: _removeSelectedPhoto,
+              onSaveSession: _handleSaveSession,
+            ),
           ],
         ),
       ),
@@ -638,6 +867,7 @@ class _TimerSessionCard extends StatelessWidget {
     required this.statusLabel,
     required this.formattedClock,
     required this.sessionState,
+    required this.isBusy,
     required this.onStart,
     required this.onPause,
     required this.onResume,
@@ -650,6 +880,7 @@ class _TimerSessionCard extends StatelessWidget {
   final String statusLabel;
   final String formattedClock;
   final _WorkoutSessionState sessionState;
+  final bool isBusy;
   final VoidCallback onStart;
   final VoidCallback onPause;
   final VoidCallback onResume;
@@ -722,7 +953,7 @@ class _TimerSessionCard extends StatelessWidget {
             if (sessionState == _WorkoutSessionState.idle)
               FilledButton.icon(
                 key: const Key('workout_start_button'),
-                onPressed: onStart,
+                onPressed: isBusy ? null : onStart,
                 icon: const Icon(Icons.play_arrow_rounded),
                 label: const Text('Mulai Sesi'),
                 style: FilledButton.styleFrom(
@@ -740,7 +971,7 @@ class _TimerSessionCard extends StatelessWidget {
                   Expanded(
                     child: OutlinedButton.icon(
                       key: const Key('workout_pause_button'),
-                      onPressed: onPause,
+                      onPressed: isBusy ? null : onPause,
                       icon: const Icon(Icons.pause_rounded),
                       label: const Text('Jeda'),
                       style: OutlinedButton.styleFrom(
@@ -755,7 +986,7 @@ class _TimerSessionCard extends StatelessWidget {
                   Expanded(
                     child: FilledButton.icon(
                       key: const Key('workout_stop_button'),
-                      onPressed: onStop,
+                      onPressed: isBusy ? null : onStop,
                       icon: const Icon(Icons.stop_rounded),
                       label: const Text('Selesai'),
                       style: FilledButton.styleFrom(
@@ -776,7 +1007,7 @@ class _TimerSessionCard extends StatelessWidget {
                   Expanded(
                     child: FilledButton.icon(
                       key: const Key('workout_resume_button'),
-                      onPressed: onResume,
+                      onPressed: isBusy ? null : onResume,
                       icon: const Icon(Icons.play_arrow_rounded),
                       label: const Text('Lanjutkan'),
                       style: FilledButton.styleFrom(
@@ -793,7 +1024,7 @@ class _TimerSessionCard extends StatelessWidget {
                   Expanded(
                     child: FilledButton.icon(
                       key: const Key('workout_stop_button'),
-                      onPressed: onStop,
+                      onPressed: isBusy ? null : onStop,
                       icon: const Icon(Icons.stop_rounded),
                       label: const Text('Selesai'),
                       style: FilledButton.styleFrom(
@@ -811,7 +1042,7 @@ class _TimerSessionCard extends StatelessWidget {
             else
               OutlinedButton.icon(
                 key: const Key('workout_reset_button'),
-                onPressed: onReset,
+                onPressed: isBusy ? null : onReset,
                 icon: const Icon(Icons.replay_rounded),
                 label: const Text('Reset / Sesi Baru'),
                 style: OutlinedButton.styleFrom(
@@ -991,12 +1222,14 @@ class _CompletedSessionSummaryCard extends StatelessWidget {
     required this.activityType,
     required this.elapsedSeconds,
     required this.sessionSteps,
+    required this.isBusy,
     required this.onReset,
   });
 
   final String activityType;
   final int elapsedSeconds;
   final int sessionSteps;
+  final bool isBusy;
   final VoidCallback onReset;
 
   @override
@@ -1044,7 +1277,7 @@ class _CompletedSessionSummaryCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'Fitur ambil/unggah foto bukti olahraga (Kamera/Galeri) & simpan permanen ke Supabase akan ditambahkan pada tahap T12.',
+              'Lengkapi foto bukti (opsional) dan catatan di bawah, lalu tekan Simpan Sesi Olahraga.',
               style: textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -1053,9 +1286,425 @@ class _CompletedSessionSummaryCard extends StatelessWidget {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
-                onPressed: onReset,
+                onPressed: isBusy ? null : onReset,
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 label: const Text('Siapkan Sesi Baru'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkoutPhotoAndSaveCard extends StatelessWidget {
+  const _WorkoutPhotoAndSaveCard({
+    required this.noteController,
+    required this.selectedPhotoBytes,
+    required this.selectedPhotoName,
+    required this.photoErrorMessage,
+    required this.validationErrorMessage,
+    required this.isPickingPhoto,
+    required this.isUploadingPhoto,
+    required this.isSubmitting,
+    required this.onPickCamera,
+    required this.onPickGallery,
+    required this.onRemovePhoto,
+    required this.onSaveSession,
+  });
+
+  final TextEditingController noteController;
+  final Uint8List? selectedPhotoBytes;
+  final String? selectedPhotoName;
+  final String? photoErrorMessage;
+  final String? validationErrorMessage;
+  final bool isPickingPhoto;
+  final bool isUploadingPhoto;
+  final bool isSubmitting;
+  final VoidCallback onPickCamera;
+  final VoidCallback onPickGallery;
+  final VoidCallback onRemovePhoto;
+  final VoidCallback onSaveSession;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final isBusy = isSubmitting || isUploadingPhoto;
+
+    return Card(
+      key: const Key('workout_photo_save_card'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.activityGreen.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.camera_alt_rounded,
+                    color: AppTheme.activityGreen,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Bukti Foto & Simpan Sesi',
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'Ambil foto dari Kamera atau Galeri, isi catatan, lalu simpan ke akun Anda.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('workout_pick_camera_button'),
+                    onPressed: isPickingPhoto || isBusy ? null : onPickCamera,
+                    icon: const Icon(Icons.photo_camera_rounded, size: 18),
+                    label: const Text('Kamera'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('workout_pick_gallery_button'),
+                    onPressed: isPickingPhoto || isBusy ? null : onPickGallery,
+                    icon: const Icon(Icons.photo_library_rounded, size: 18),
+                    label: const Text('Galeri'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (isPickingPhoto) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Memuat foto dari perangkat...',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (photoErrorMessage != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                key: const Key('workout_photo_error_message'),
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 18,
+                      color: colorScheme.onErrorContainer,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        photoErrorMessage!,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            if (selectedPhotoBytes != null)
+              Container(
+                key: const Key('workout_photo_preview'),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppTheme.activityGreen.withValues(alpha: 0.35),
+                  ),
+                  color: colorScheme.surfaceContainerLow,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(13),
+                      ),
+                      child: Image.memory(
+                        selectedPhotoBytes!,
+                        width: double.infinity,
+                        height: 200,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            width: double.infinity,
+                            height: 160,
+                            color: colorScheme.surfaceContainerHighest,
+                            alignment: Alignment.center,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.image_outlined,
+                                  size: 36,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Preview foto siap diunggah',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            size: 18,
+                            color: AppTheme.activityGreen,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              selectedPhotoName ?? 'foto_olahraga.jpg',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            key: const Key('workout_remove_photo_button'),
+                            onPressed: isBusy ? null : onRemovePhoto,
+                            icon: Icon(
+                              Icons.delete_outline_rounded,
+                              size: 18,
+                              color: colorScheme.error,
+                            ),
+                            label: Text(
+                              'Hapus',
+                              style: TextStyle(color: colorScheme.error),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Container(
+                key: const Key('workout_photo_empty_preview'),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 20,
+                ),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: colorScheme.outlineVariant,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.add_photo_alternate_outlined,
+                      size: 34,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Belum ada foto bukti dipilih',
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Pilih foto dari Kamera atau Galeri untuk melihat preview sebelum menyimpan.',
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 14),
+            TextFormField(
+              key: const Key('workout_note_input'),
+              controller: noteController,
+              enabled: !isBusy,
+              minLines: 2,
+              maxLines: 3,
+              maxLength: 250,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(
+                labelText: 'Catatan Olahraga (Opsional)',
+                hintText: 'Contoh: Lari pagi 3 putaran di taman, badan terasa bugar',
+                prefixIcon: Icon(Icons.notes_rounded),
+                alignLabelWithHint: true,
+              ),
+            ),
+            if (validationErrorMessage != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                key: const Key('workout_duration_validation_error'),
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 18,
+                      color: colorScheme.onErrorContainer,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        validationErrorMessage!,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (isBusy) ...[
+              const SizedBox(height: 12),
+              Container(
+                key: const Key('workout_upload_loading_indicator'),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.activityGreen.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: AppTheme.activityGreen,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        isUploadingPhoto
+                            ? 'Mengunggah foto bukti olahraga ke server...'
+                            : 'Menyimpan sesi olahraga ke Supabase...',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: AppTheme.activityGreen,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              key: const Key('workout_save_session_button'),
+              onPressed: isBusy ? null : onSaveSession,
+              icon: isBusy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.cloud_upload_rounded),
+              label: Text(
+                isUploadingPhoto
+                    ? 'Mengunggah Foto...'
+                    : (isSubmitting
+                          ? 'Menyimpan Sesi...'
+                          : 'Simpan Sesi Olahraga'),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTheme.activityGreen,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
           ],
