@@ -39,8 +39,8 @@ Dokumen ini memecah kebutuhan dari `docs/PRD.md` menjadi task kecil ber-ID (`T01
 | :--- | :--- | :--- | :--- | :---: |
 | **T10** | **Model, Repository & Provider Olahraga (`Workout`)** | Anggota 3 | `WorkoutLogModel`, `WorkoutRepository`, dan `WorkoutProvider` mampu melakukan CRUD ke tabel `workout_logs` dan mengunggah gambar ke bucket Supabase Storage `workout-photos` lalu mengembalikan `photo_url`. | `[x]` |
 | **T11** | **Mulai / Catat Olahraga Screen (Timer & Sensor `sensors_plus`)** | Anggota 3 | Pengguna dapat memilih jenis olahraga (Jalan Kaki, Lari Santai, Stretching, Bersepeda), menjalankan/pause/stop timer, dan menghitung estimasi langkah menggunakan *Accelerometer* (`sensors_plus`) lengkap dengan fallback aman untuk emulator. | `[x]` |
-| **T12** | **Fitur Kamera/Galeri & Simpan Sesi Olahraga** | Anggota 3 | Pengguna dapat mengambil foto bukti dari Kamera atau Galeri (`image_picker`), melihat preview foto, mengisi catatan, lalu menyimpan sesi beserta `photo_url` ke Supabase; validasi durasi > 0 berjalan dan *loading state* tampil saat upload. | `[ ]` |
-| **T13** | **Riwayat & Detail Olahraga Screen (Filter & Hapus)** | Anggota 3 | Menampilkan daftar sesi olahraga dengan filter jenis olahraga; halaman Detail menampilkan foto bukti, durasi, jumlah langkah, tanggal, catatan, serta tombol hapus; menangani *loading*, *empty*, dan *error state*. | `[ ]` |
+| **T12** | **Fitur Kamera/Galeri & Simpan Sesi Olahraga** | Anggota 3 | Pengguna dapat mengambil foto bukti dari Kamera atau Galeri (`image_picker`), melihat preview foto, mengisi catatan, lalu menyimpan sesi beserta `photo_url` ke Supabase; validasi durasi > 0 berjalan dan *loading state* tampil saat upload. | `[x]` |
+| **T13** | **Riwayat & Detail Olahraga Screen (Filter & Hapus)** | Anggota 3 | Menampilkan daftar sesi olahraga dengan filter jenis olahraga; halaman Detail menampilkan foto bukti, durasi, jumlah langkah, tanggal, catatan, serta tombol hapus; menangani *loading*, *empty*, dan *error state*. | `[x]` |
 
 ---
 
