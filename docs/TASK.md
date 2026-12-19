@@ -49,7 +49,7 @@ Dokumen ini memecah kebutuhan dari `docs/PRD.md` menjadi task kecil ber-ID (`T01
 | ID | Nama Task | Penanggung Jawab | Kriteria Uji (Acceptance Criteria) | Status |
 | :--- | :--- | :--- | :--- | :---: |
 | **T14** | **Merge Branch, Uji Kasus Negatif & Audit `ai-log`** | Semua Anggota | Semua branch ter-merge rapi ke `main` tanpa konflik; uji kasus negatif (form kosong, email salah, internet mati) ditangani tanpa *crash*; seluruh `docs/ai-log/<NIM>.md` terisi rapi tanpa API key/password. | `[x]` |
-| **T15** | **Build APK Rilis, GitHub Releases & Dokumentasi Akhir** | Anggota 1 (Ketua) + Tim | `flutter build apk --release` berhasil dan APK terpasang lancar di HP Android; APK diunggah ke GitHub Releases; `README.md`, PDF Form 1–6, dan video demo (maks. 5–6 menit) siap dikumpulkan. | `[ ]` |
+| **T15** | **Build APK Rilis, GitHub Releases & Dokumentasi Akhir** | Anggota 1 (Ketua) + Tim | `flutter build apk --release` berhasil dan APK terpasang lancar di HP Android; APK diunggah ke GitHub Releases; `README.md`, PDF Form 1–6, dan video demo (maks. 5–6 menit) siap dikumpulkan. | `[x]` |
 
 ---
 
